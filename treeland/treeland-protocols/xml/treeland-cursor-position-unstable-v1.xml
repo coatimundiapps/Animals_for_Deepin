@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="treeland_cursor_position_unstable_v1">
+  <copyright>
+    Copyright (C) 2026 UnionTech Software Technology Co., Ltd.
+    SPDX-License-Identifier: Apache-2.0 OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
+  </copyright>
+
+  <interface name="treeland_cursor_position_v1" version="1">
+    <description summary="global pointer position and buttons">
+      This protocol lets a client read the position of the pointer in the
+      compositor layout and the state of the pointer buttons.
+
+      Wayland gives no global pointer position to normal clients. This
+      interface fills that gap for companions and accessibility tools that
+      draw a click-through overlay following the pointer. It gives no
+      pointer focus, no keyboard focus and no input events to the client:
+      the client must use an empty input region to let clicks pass through.
+
+      The compositor sends the current position and buttons when a client
+      binds the interface, then one event each time they change.
+    </description>
+
+    <request name="destroy" type="destructor">
+      <description summary="destroy the cursor position object"/>
+    </request>
+
+    <event name="position">
+      <description summary="new pointer position"/>
+      <arg name="x" type="fixed" summary="pointer x in layout coordinates"/>
+      <arg name="y" type="fixed" summary="pointer y in layout coordinates"/>
+    </event>
+
+    <event name="buttons">
+      <description summary="new pointer button state"/>
+      <arg name="state" type="uint" summary="bit 0 left, bit 1 right, bit 2 middle"/>
+    </event>
+  </interface>
+</protocol>

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Animals cursor for Deepin
+Comment=Start the companion at login
+Exec=animals-cursor
+Icon=animals-cursor
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

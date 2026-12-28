@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Animals cursor for Deepin
+Comment=A click-through companion that follows the pointer
+Exec=animals-cursor --settings
+Icon=animals-cursor
+Terminal=false
+Categories=Utility;DesktopSettings;
+StartupNotify=false
