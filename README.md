@@ -57,14 +57,8 @@ go run ./cmd/catcursor --no-tray
 
 ## Use
 
-- **X11** — works directly. Run `animals-cursor`, or open **Settings** from the
+**X11** — works directly. Run `animals-cursor`, or open **Settings** from the
   tray icon.
-- **Wayland / Treeland** — needs the small Treeland protocol and patch in
-  [`treeland/`](treeland/README.md). Without it, the application stops with a
-  clear message.
-- **XWayland** — `animals-cursor --no-tray --x11` shows the overlay, but
-  XWayland does not give the global pointer position outside X11 windows, so
-  the animal does not follow the pointer over native Wayland windows.
 
 Command-line options:
 
@@ -90,16 +84,13 @@ sh packaging/build-deb.sh
 
 Project layout:
 
-- `cmd/catcursor` — Linux desktop application: X11 backend, Wayland/Treeland
-  backend, tray menu, animation loop.
+- `cmd/catcursor` — Linux desktop application: X11 backend, tray menu, animation loop.
 - `internal/cat` — Go 3D renderer (cats), `internal/zoo` — the other 32
   animals, `internal/panel` — settings preview, `internal/cursor` — Xcursor
   theme files.
 - `settings/settings_qt.py` — Qt 6 settings window and About dialog.
 - `cmd/assets` — settings portraits and optional Xcursor themes.
 - `packaging/` — `.deb` build script and Deepin metadata.
-- `treeland/` — proposed protocol `treeland_cursor_position_v1` and Treeland
-  patch (see [`treeland/README.md`](treeland/README.md)).
 - `tests/` — Xcursor, preview and tray checks.
 
 ## Credits
