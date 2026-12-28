@@ -27,6 +27,12 @@ type overlay interface {
 	close()
 }
 
+// pointerHider is implemented by the X11 backend to hide the system pointer
+// while the companion is visible.
+type pointerHider interface {
+	setPointerHidden(bool)
+}
+
 type app struct {
 	settings              cat.Settings
 	config                string
@@ -41,8 +47,13 @@ type app struct {
 	editor                panel.Model
 	preview               panel.Preview
 	openPanel             bool
-	forceX11              bool
 	refresh               func()
+	lastSound             time.Time
+	prevButtons           uint8
+	lastAct               cat.Action
+	toyOn, lastToy        bool
+	scrollCh              <-chan int
+	scrollPending         int
 }
 
 func preferences() (cat.Settings, string) {
@@ -90,7 +101,6 @@ func main() {
 	a := &app{settings: s, config: path, actions: make(chan int, 16)}
 	flag.BoolVar(&a.smoke, "smoke", false, "run briefly and exit without saving changes")
 	flag.BoolVar(&a.noTray, "no-tray", false, "run from a Linux terminal without a tray icon")
-	flag.BoolVar(&a.forceX11, "x11", false, "use the X11 backend even in a Wayland session (for XWayland)")
 	flag.BoolVar(&a.openPanel, "settings", false, "open the settings window at launch")
 	showVersion := flag.Bool("version", false, "show the version and exit")
 	animal := flag.String("animal", "", "black, orange, dog, fox or any other animal in the settings, such as red-panda")
@@ -161,6 +171,25 @@ func main() {
 
 var end = errors.New("finished")
 
+// takeScroll drains wheel steps collected by the /dev/input reader.
+func (a *app) takeScroll() int {
+	if a.scrollCh != nil {
+		for {
+			select {
+			case d := <-a.scrollCh:
+				a.scrollPending += d
+			default:
+				n := a.scrollPending
+				a.scrollPending = 0
+				return n
+			}
+		}
+	}
+	n := a.scrollPending
+	a.scrollPending = 0
+	return n
+}
+
 // tick must run on the thread that owns the native overlay. Hidden cursors,
 // locked sessions and pauses must never leave a stray cat on screen.
 func (a *app) tick(o overlay, now time.Time) (time.Duration, error) {
@@ -175,27 +204,58 @@ func (a *app) tick(o overlay, now time.Time) (time.Duration, error) {
 		return 0, err
 	}
 	if !visible || a.paused {
+		if h, ok := o.(pointerHider); ok {
+			h.setPointerHidden(false)
+		}
 		if a.shown {
 			o.hide()
 			a.shown = false
 		}
 		a.follower = cat.Follower{}
+		a.prevButtons = 0
+		a.toyOn, a.lastToy = false, false
+		a.takeScroll() // discard wheel events while hidden
 		if a.editor.Visible {
 			return time.Second / 60, nil
 		}
 		return 110 * time.Millisecond, nil
 	}
+	if h, ok := o.(pointerHider); ok {
+		h.setPointerHidden(a.settings.HidePointer)
+	}
+	sample.Scroll = a.takeScroll()
 	dt := now.Sub(a.last).Seconds()
 	a.last = now
 	sc := a.follower.Advance(dt, sample, a.settings)
+	down := sample.Buttons &^ a.prevButtons
+	a.prevButtons = sample.Buttons
+	if down != 0 {
+		a.playSound("tap")
+	}
+	if sc.Toy && !a.toyOn {
+		a.playSound("toy")
+	}
+	a.toyOn = sc.Toy
+	if sc.Pose.Action == cat.Sleep && a.lastAct != cat.Sleep {
+		a.playSound("nap")
+	}
+	a.lastAct = sc.Pose.Action
 	if !a.shown || sc != a.lastScene {
-		redraw := !a.shown || sc.Height != a.lastScene.Height || sc.Pose != a.lastScene.Pose
+		redraw := !a.shown || sc.Height != a.lastScene.Height || sc.Pose != a.lastScene.Pose || sc.Toy || a.lastToy
 		fr := a.renderer.Render(sc.Pose, sc.Height)
-		if err := o.paint(fr.Image, fr.Place(sc.Origin, sample.Screen), redraw); err != nil {
+		img := fr.Image
+		if sc.Toy {
+			combined := image.NewRGBA(fr.Image.Rect)
+			copy(combined.Pix, fr.Image.Pix)
+			cat.DrawToy(combined, fr.Origin, sc.Height, sc.ToyPhase)
+			img = combined
+		}
+		if err := o.paint(img, fr.Place(sc.Origin, sample.Screen), redraw); err != nil {
 			return 0, err
 		}
 		a.frames++
 		a.lastScene = sc
+		a.lastToy = sc.Toy
 		a.shown = true
 	}
 	if sc.Pose.Action == cat.Sleep {

@@ -5,13 +5,13 @@ import (
 	"image"
 	"os"
 	"strconv"
-	"strings"
 	"time"
 
 	"catcursor/internal/cat"
 	"github.com/godbus/dbus/v5"
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/shape"
+	"github.com/jezek/xgb/xfixes"
 	"github.com/jezek/xgb/xinerama"
 	x "github.com/jezek/xgb/xproto"
 )
@@ -25,6 +25,7 @@ type xOverlay struct {
 	lastQuery               time.Time
 	fallback                image.Rectangle
 	alpha, mapped, xinerama bool
+	pointerHidden           bool
 	depth                   byte
 	maxPayload              int
 	pixels                  []byte
@@ -33,26 +34,8 @@ type xOverlay struct {
 
 func alert(string) {} // on Linux the error is printed to the launching terminal
 
-func wayland() bool {
-	session := strings.ToLower(os.Getenv("XDG_SESSION_TYPE"))
-	return session == "wayland" || session != "x11" && os.Getenv("WAYLAND_DISPLAY") != ""
-}
-
-func (a *app) useWayland() bool {
-	return !a.forceX11 && wayland()
-}
-
 func (a *app) run() error {
-	if a.useWayland() {
-		if os.Getenv("WAYLAND_DISPLAY") == "" {
-			return fmt.Errorf("Animals cursor for Deepin needs WAYLAND_DISPLAY in a Wayland session")
-		}
-		return a.withTray()
-	}
 	if os.Getenv("DISPLAY") == "" {
-		if a.forceX11 {
-			return fmt.Errorf("--x11 needs DISPLAY set to the XWayland display (for example DISPLAY=:0)")
-		}
 		return fmt.Errorf("Animals cursor for Deepin needs a graphical X11 session with DISPLAY set")
 	}
 	if !a.noTray {
@@ -66,10 +49,7 @@ func (a *app) run() error {
 }
 
 func (a *app) open() (overlay, error) {
-	if a.useWayland() {
-		return openWayland()
-	}
-	c, err := openX11()
+	c, err := xgb.NewConn()
 	if err != nil {
 		return nil, fmt.Errorf("open X display: %w", err)
 	}
@@ -313,5 +293,39 @@ func (w *xOverlay) paint(img *image.RGBA, top image.Point, redraw bool) error {
 	}
 	return nil
 }
-func (w *xOverlay) hide()  { x.UnmapWindow(w.conn, w.win); w.mapped = false }
-func (w *xOverlay) close() { w.conn.Close() }
+func (w *xOverlay) hide() { x.UnmapWindow(w.conn, w.win); w.mapped = false }
+
+// setPointerHidden hides the X11 cursor for the whole screen while the
+// overlay is active. XFixes keeps a hide counter, so ShowCursor must be called
+// once per hide.
+func (w *xOverlay) setPointerHidden(hide bool) {
+	if hide == w.pointerHidden {
+		return
+	}
+	if hide {
+		if err := xfixes.Init(w.conn); err != nil {
+			return
+		}
+		// HideCursor needs a negotiated XFixes version of at least 4.0;
+		// without QueryVersion the server rejects it with BadRequest.
+		if _, err := xfixes.QueryVersion(w.conn, 4, 0).Reply(); err != nil {
+			return
+		}
+		if err := xfixes.HideCursorChecked(w.conn, w.root).Check(); err != nil {
+			return
+		}
+		w.pointerHidden = true
+		return
+	}
+	if err := xfixes.ShowCursorChecked(w.conn, w.root).Check(); err != nil {
+		return
+	}
+	w.pointerHidden = false
+}
+
+func (w *xOverlay) close() {
+	if w.pointerHidden {
+		w.setPointerHidden(false)
+	}
+	w.conn.Close()
+}

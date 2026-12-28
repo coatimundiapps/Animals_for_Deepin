@@ -163,3 +163,19 @@ func TestNegativeAndScaledDisplays(t *testing.T) {
 		}
 	}
 }
+
+func TestScrollTumble(t *testing.T) {
+	var f Follower
+	s, m := Defaults(), middle()
+	f.Advance(dt, m, s)
+	m.Scroll = 1
+	sc := f.Advance(dt, m, s)
+	if sc.Pose.Action != Tumble {
+		t.Fatalf("scroll gave action %v, want Tumble", sc.Pose.Action)
+	}
+	m.Scroll = 0
+	sc = f.Advance(dt, m, s)
+	if sc.Pose.Action != Tumble {
+		t.Fatalf("roll stopped early: %v", sc.Pose.Action)
+	}
+}

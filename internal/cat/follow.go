@@ -10,6 +10,9 @@ type Settings struct {
 	Coat             Coat
 	Size, Gap, Speed int
 	NoSleep, Still   bool
+	Toys             bool
+	Sounds           bool
+	HidePointer      bool
 	Language         string
 }
 
@@ -29,7 +32,9 @@ func ValidLanguage(lang string) bool {
 	return false
 }
 
-func Defaults() Settings { return Settings{Coat: DefaultCoat, Size: 56, Gap: 8, Speed: 64} }
+func Defaults() Settings {
+	return Settings{Coat: DefaultCoat, Size: 56, Gap: 8, Speed: 64, Toys: true}
+}
 func (s Settings) Valid() bool {
 	return int(s.Coat) < Coats && s.Size >= 32 && s.Size <= 116 && s.Gap >= 0 && s.Gap <= 32 && s.Speed >= 0 && s.Speed <= 100 && ValidLanguage(s.Language)
 }
@@ -44,17 +49,22 @@ const (
 	Middle
 )
 
+// Sample holds the pointer state for one frame. Scroll is the wheel delta
+// collected since the previous frame (positive = wheel up).
 type Sample struct {
 	Pointer image.Point
 	Screen  image.Rectangle
 	Scale   float64 // device pixels per desktop unit
 	Buttons uint8
+	Scroll  int
 }
 
 type Scene struct {
-	Pose   Pose
-	Origin image.Point
-	Height int
+	Pose     Pose
+	Origin   image.Point
+	Height   int
+	Toy      bool
+	ToyPhase float64
 }
 
 // Place prevents the cat from being cut off by display edges. Use the actual
@@ -153,6 +163,13 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 		}
 		f.idle = 0
 	}
+	if m.Scroll != 0 {
+		// A wheel turn or two-finger touchpad scroll makes the companion roll.
+		f.idle = 0
+		if !s.Still && !f.drag && f.elapsed >= f.duration {
+			f.gestureFor(Tumble, .64)
+		}
+	}
 	if m.Buttons == 0 {
 		f.shake(dx, dt, k)
 	} else {
@@ -242,6 +259,8 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 		action, cycles = Grab, clamp(f.speed/(125*k), .36, 3.5)
 	case gesturing:
 		action = f.gesture
+	case s.Toys && f.idle > 10 && !s.Still && (s.NoSleep || f.idle < 20):
+		action, cycles = Idle, .45
 	case !s.NoSleep && f.idle > 7:
 		action, cycles = Sleep, .32
 	case f.speed > 410*k || lag > 50*k:
@@ -285,6 +304,11 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 		reach += k * math.Pow(-sn, 3) * (55 + build.Above)
 	}
 	origin := image.Pt(int(math.Round(f.x-cs*reach)), int(math.Round(f.y-sn*reach*Pitch+vertical)))
-	return Scene{pose, origin, height}
+	toy := s.Toys && !s.Still && f.idle > 10 && action == Idle && !f.drag && !gesturing
+	toyPhase := 0.
+	if toy {
+		toyPhase = f.idle - 10
+	}
+	return Scene{Pose: pose, Origin: origin, Height: height, Toy: toy, ToyPhase: toyPhase}
 }
 func moving(a Action) bool { return a == Run || a == Walk || a == Grab }

@@ -33,6 +33,9 @@ install -m 644 packaging/deepin/animals-cursor.desktop \
     "$stage/usr/share/applications/animals-cursor.desktop"
 install -m 644 packaging/deepin/animals-cursor-autostart.desktop \
     "$stage/etc/xdg/autostart/animals-cursor.desktop"
+mkdir -p "$stage/usr/lib/udev/rules.d"
+install -m 644 packaging/deepin/70-animals-cursor-input.rules \
+    "$stage/usr/lib/udev/rules.d/70-animals-cursor-input.rules"
 install -m 644 CHANGELOG.md "$stage/usr/share/doc/animals-cursor-deepin/changelog.md"
 sed "s/@VERSION@/${VERSION}/" packaging/deepin/control > "$stage/DEBIAN/control"
 install -m 755 packaging/deepin/postinst "$stage/DEBIAN/postinst"

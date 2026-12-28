@@ -50,7 +50,8 @@ LANG_CODES = [code for code, _ in LANGS]
 
 DEFAULT_COAT = 0  # Coati
 DEFAULTS = {"Coat": DEFAULT_COAT, "Size": 56, "Gap": 8, "Speed": 64,
-            "NoSleep": False, "Still": False, "Language": ""}
+            "NoSleep": False, "Still": False, "Toys": True, "Sounds": False,
+            "HidePointer": False, "Language": ""}
 
 # Animal names in list order (Coati and Deepin first, then the zoo animals).
 ANIMALS = {
@@ -127,6 +128,12 @@ TEXTS = {
         "sleep_sub": "The companion naps after seven seconds without movement.",
         "still_title": "Reduce motion",
         "still_sub": "Keep the animal still while it follows the pointer.",
+        "toys_title": "Play when idle",
+        "toys_sub": "A yarn ball appears after ten seconds without pointer movement.",
+        "sounds_title": "Quiet sounds",
+        "sounds_sub": "Soft tones on click and when the toy appears.",
+        "hide_pointer_title": "Hide system pointer",
+        "hide_pointer_sub": "Hides the arrow on X11 while the animal is visible.",
         "animal_title": "Animal",
         "choose_animal": "Choose a companion",
         "tracking_title": "Tracking",
@@ -157,6 +164,12 @@ TEXTS = {
         "sleep_sub": "Der Begleiter schläft nach sieben Sekunden ohne Bewegung.",
         "still_title": "Bewegung reduzieren",
         "still_sub": "Das Tier bleibt still, während es dem Zeiger folgt.",
+        "toys_title": "Spielen bei Ruhe",
+        "toys_sub": "Nach zehn Sekunden ohne Zeigerbewegung erscheint ein Wollknäuel.",
+        "sounds_title": "Leise Töne",
+        "sounds_sub": "Sanfte Töne bei Klick und wenn das Spielzeug erscheint.",
+        "hide_pointer_title": "Systemzeiger ausblenden",
+        "hide_pointer_sub": "Blendet den Pfeil unter X11 aus, solange das Tier sichtbar ist.",
         "animal_title": "Tier",
         "choose_animal": "Begleiter wählen",
         "tracking_title": "Verfolgung",
@@ -187,6 +200,12 @@ TEXTS = {
         "sleep_sub": "El compañero duerme después de siete segundos sin movimiento.",
         "still_title": "Reducir movimiento",
         "still_sub": "Mantiene al animal quieto mientras sigue el puntero.",
+        "toys_title": "Jugar en reposo",
+        "toys_sub": "Aparece una bola de lana tras diez segundos sin mover el puntero.",
+        "sounds_title": "Sonidos suaves",
+        "sounds_sub": "Tonos suaves al hacer clic y cuando aparece el juguete.",
+        "hide_pointer_title": "Ocultar puntero del sistema",
+        "hide_pointer_sub": "Oculta la flecha en X11 mientras el animal está visible.",
         "animal_title": "Animal",
         "choose_animal": "Elige un compañero",
         "tracking_title": "Seguimiento",
@@ -217,6 +236,12 @@ TEXTS = {
         "sleep_sub": "Le compagnon s'endort après sept secondes sans mouvement.",
         "still_title": "Réduire les mouvements",
         "still_sub": "Garde l'animal immobile pendant qu'il suit le pointeur.",
+        "toys_title": "Jouer au repos",
+        "toys_sub": "Une pelote de laine apparaît après dix secondes sans mouvement du pointeur.",
+        "sounds_title": "Sons discrets",
+        "sounds_sub": "Tonalités douces au clic et quand le jouet apparaît.",
+        "hide_pointer_title": "Masquer le pointeur système",
+        "hide_pointer_sub": "Masque la flèche sous X11 quand l'animal est visible.",
         "animal_title": "Animal",
         "choose_animal": "Choisir un compagnon",
         "tracking_title": "Suivi",
@@ -247,6 +272,12 @@ TEXTS = {
         "sleep_sub": "7秒間動きがないと仲間は眠ります。",
         "still_title": "動きを減らす",
         "still_sub": "ポインターを追う間、動物を静止させます。",
+        "toys_title": "静止時に遊ぶ",
+        "toys_sub": "ポインターが10秒動かないと毛糸玉が現れます。",
+        "sounds_title": "控えめな音",
+        "sounds_sub": "クリック時とおもちゃが出るときに柔らかい音が鳴ります。",
+        "hide_pointer_title": "システムポインターを隠す",
+        "hide_pointer_sub": "X11で動物の表示中に矢印を隠します。",
         "animal_title": "動物",
         "choose_animal": "仲間を選ぶ",
         "tracking_title": "追跡",
@@ -277,6 +308,12 @@ TEXTS = {
         "sleep_sub": "O companheiro dorme após sete segundos sem movimento.",
         "still_title": "Reduzir movimento",
         "still_sub": "Mantém o animal parado enquanto segue o ponteiro.",
+        "toys_title": "Brincar em repouso",
+        "toys_sub": "Um novelo de lã aparece após dez segundos sem mover o ponteiro.",
+        "sounds_title": "Sons suaves",
+        "sounds_sub": "Tons suaves ao clicar e quando o brinquedo aparece.",
+        "hide_pointer_title": "Ocultar ponteiro do sistema",
+        "hide_pointer_sub": "Oculta a seta no X11 enquanto o animal está visível.",
         "animal_title": "Animal",
         "choose_animal": "Escolha um companheiro",
         "tracking_title": "Rastreamento",
@@ -307,6 +344,12 @@ TEXTS = {
         "sleep_sub": "เพื่อนจะหลับหลังจากไม่มีการเคลื่อนไหวเจ็ดวินาที",
         "still_title": "ลดการเคลื่อนไหว",
         "still_sub": "ทำให้สัตว์อยู่นิ่งขณะติดตามตัวชี้",
+        "toys_title": "เล่นเมื่ออยู่นิ่ง",
+        "toys_sub": "ลูกไหมพรมจะปรากฏหลังตัวชี้ไม่ขยับสิบวินาที",
+        "sounds_title": "เสียงเบา ๆ",
+        "sounds_sub": "เสียงนุ่มเมื่อคลิกและเมื่อของเล่นปรากฏ",
+        "hide_pointer_title": "ซ่อนตัวชี้ระบบ",
+        "hide_pointer_sub": "ซ่อนลูกศรบน X11 ขณะแสดงสัตว์",
         "animal_title": "สัตว์",
         "choose_animal": "เลือกเพื่อน",
         "tracking_title": "การติดตาม",
@@ -337,6 +380,12 @@ TEXTS = {
         "sleep_sub": "七秒没有移动后，伙伴会小睡。",
         "still_title": "减少动作",
         "still_sub": "跟随指针时让动物保持不动。",
+        "toys_title": "静止时玩耍",
+        "toys_sub": "指针十秒不动后会出现毛线球。",
+        "sounds_title": "轻柔声音",
+        "sounds_sub": "点击时和玩具出现时播放轻柔音调。",
+        "hide_pointer_title": "隐藏系统指针",
+        "hide_pointer_sub": "在 X11 上显示动物时隐藏箭头。",
         "animal_title": "动物",
         "choose_animal": "选择伙伴",
         "tracking_title": "跟踪",
@@ -866,6 +915,10 @@ class SettingsWindow(QWidget):
 
         self._retranslate()
         self._sync_controls()
+        # Labels were empty when the first height was measured; measure again
+        # with the real translated text and word-wrapped subtitles.
+        self.layout().activate()
+        self.setFixedHeight(max(self.layout().sizeHint().height(), self.minimumSizeHint().height()))
         self._poll_timer = QTimer(self)
         self._poll_timer.setInterval(300)
         self._poll_timer.timeout.connect(self._poll_file)
@@ -1003,6 +1056,12 @@ class SettingsWindow(QWidget):
             lay, "", "", "NoSleep", checked=not self.values["NoSleep"], invert=True)
         self.still_title, self.still_sub, self.still_switch = self._switch_row(
             lay, "", "", "Still")
+        self.toys_title, self.toys_sub, self.toys_switch = self._switch_row(
+            lay, "", "", "Toys")
+        self.sounds_title, self.sounds_sub, self.sounds_switch = self._switch_row(
+            lay, "", "", "Sounds")
+        self.hide_pointer_title, self.hide_pointer_sub, self.hide_pointer_switch = self._switch_row(
+            lay, "", "", "HidePointer")
         return self.behaviour_card
 
     def _switch_row(self, lay, title: str, subtitle: str, key: str,
@@ -1015,6 +1074,9 @@ class SettingsWindow(QWidget):
         text_lay.setSpacing(2)
         title_lbl = _label(title, "sc-card-title")
         sub_lbl = _label(subtitle, "sc-card-subtitle", wrap=True)
+        # Word-wrapped labels report a one-line height before the real width is
+        # known; reserve two lines so the rows never overlap after translation.
+        sub_lbl.setMinimumHeight(sub_lbl.fontMetrics().lineSpacing() * 2)
         text_lay.addWidget(title_lbl)
         text_lay.addWidget(sub_lbl)
         row.addLayout(text_lay, 1)
@@ -1145,6 +1207,12 @@ class SettingsWindow(QWidget):
         self.sleep_sub.setText(tr(lang, "sleep_sub"))
         self.still_title.setText(tr(lang, "still_title"))
         self.still_sub.setText(tr(lang, "still_sub"))
+        self.toys_title.setText(tr(lang, "toys_title"))
+        self.toys_sub.setText(tr(lang, "toys_sub"))
+        self.sounds_title.setText(tr(lang, "sounds_title"))
+        self.sounds_sub.setText(tr(lang, "sounds_sub"))
+        self.hide_pointer_title.setText(tr(lang, "hide_pointer_title"))
+        self.hide_pointer_sub.setText(tr(lang, "hide_pointer_sub"))
         self.animal_card.setTitle(tr(lang, "animal_title"))
         self.choose_label.setText(tr(lang, "choose_animal"))
         self.tracking_card.setTitle(tr(lang, "tracking_title"))
@@ -1185,6 +1253,9 @@ class SettingsWindow(QWidget):
             self.speed_slider.setValue(self.values["Speed"])
             self.sleep_switch.setChecked(not self.values["NoSleep"])
             self.still_switch.setChecked(self.values["Still"])
+            self.toys_switch.setChecked(self.values["Toys"])
+            self.sounds_switch.setChecked(self.values["Sounds"])
+            self.hide_pointer_switch.setChecked(self.values["HidePointer"])
             self.preview.set_portrait(icon_path(coat), animal_name(self._lang, coat))
         finally:
             self._loading = False

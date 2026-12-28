@@ -10,29 +10,6 @@ import (
 	"testing"
 )
 
-func TestDisplayDetection(t *testing.T) {
-	t.Setenv("WAYLAND_DISPLAY", "wayland-1")
-	t.Setenv("XDG_SESSION_TYPE", "wayland")
-	if !wayland() {
-		t.Fatal("native Wayland was mistaken for X11")
-	}
-	t.Setenv("XDG_SESSION_TYPE", "x11")
-	if wayland() {
-		t.Fatal("X11 was mistaken for Wayland")
-	}
-}
-
-func TestForceX11(t *testing.T) {
-	t.Setenv("WAYLAND_DISPLAY", "wayland-1")
-	t.Setenv("XDG_SESSION_TYPE", "wayland")
-	if (&app{forceX11: true}).useWayland() {
-		t.Fatal("--x11 did not select X11 in a Wayland session")
-	}
-	if !(&app{}).useWayland() {
-		t.Fatal("Wayland session did not select Wayland by default")
-	}
-}
-
 func TestXWindow(t *testing.T) {
 	if os.Getenv("CAT_CURSOR_NATIVE_TEST") != "1" {
 		t.Skip("requires a private X display")

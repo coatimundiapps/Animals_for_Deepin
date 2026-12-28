@@ -1,11 +1,13 @@
 # Animals cursor for Deepin
 
-A click-through desktop companion for **Deepin 25**. A Coati, the Deepin
+A click-through desktop companion for **Deepin 25 on X11**. A Coati, the Deepin
 raccoon, the two cats or one of 32 other animals follows your pointer. Your
 usual cursor stays visible, and clicks go straight through the animal.
 
+**X11 only.** Animals cursor for Deepin does not run on Wayland sessions.
+
 [![Deepin 25](https://img.shields.io/badge/Deepin-25-0081ff)](https://www.deepin.org/)
-[![Linux](https://img.shields.io/badge/platform-Linux-38414b)](#install)
+[![Platform](https://img.shields.io/badge/platform-Linux%20X11-38414b)](#requirements)
 [![Version](https://img.shields.io/badge/version-1.0.0-2f745d)](CHANGELOG.md)
 [![Source](https://img.shields.io/badge/source-GitHub-38414b)](https://github.com/coatimundiapps/Animals_for_Deepin)
 
@@ -17,6 +19,16 @@ usual cursor stays visible, and clicks go straight through the animal.
   rabbit, panda, red panda, axolotl and more.
 - **Reacts to the pointer** — walks, runs, taps on left click, stretches on
   right click, holds on drag, purrs, tumbles and naps when the pointer rests.
+- **Reacts to scrolling** — turning the mouse wheel or scrolling with two
+  fingers on the touchpad makes the companion roll. The app reads these events
+  from `/dev/input`; the `.deb` installs a udev rule that gives the active user
+  access to mice and touchpads only (not keyboards).
+- **Yarn ball toy** — after ten seconds without pointer movement, a small ball
+  rolls near the companion. Moving the pointer stops it.
+- **Optional quiet sounds** — soft tones on click, when the toy appears and
+  when the animal falls asleep (off by default).
+- **Optional hidden system pointer** — hides the mouse arrow while the animal
+  is shown, and restores it on pause or close.
 - **Click-through overlay** — transparent background and empty input region.
 - **Qt 6 settings window** in the Deepin 25 style, with live preview, size,
   pointer gap, follow speed, sleep, reduce motion and language.
@@ -24,9 +36,18 @@ usual cursor stays visible, and clicks go straight through the animal.
 - **8 languages** — Deutsch, English, Español, Français, 日本語, Português,
   ไทย and 中文.
 - **Deepin `.deb` package** with desktop entry, all hicolor icon sizes
-  (16 to 512 px) and login autostart.
+  (16 to 512 px), login autostart and a udev rule for scroll events.
 
 ![Settings window with the animal grid and live preview](docs/settings.png)
+
+## Requirements
+
+- Deepin 25 (or another Linux desktop) with an **X11 session** and an X server
+  with the X Shape extension.
+- **Wayland is not supported.** The application needs `DISPLAY` set to an X11
+  display.
+- For the settings window: `python3` and `python3-pyqt6`.
+- For the optional sounds: `pw-play`, `paplay` or `aplay`.
 
 ## Install
 
@@ -42,23 +63,31 @@ The package installs:
 - `/usr/share/applications/animals-cursor.desktop`
 - `/usr/share/icons/hicolor/<size>/apps/animals-cursor.png`
 - `/etc/xdg/autostart/animals-cursor.desktop`
+- `/usr/lib/udev/rules.d/70-animals-cursor-input.rules`
 - `/usr/share/animals-cursor/settings/settings_qt.py`
 
-Dependencies: `python3` and `python3-pyqt6` for the settings window.
+The udev rule gives the active local user read access to mice and touchpads
+only. It lets the app read scroll events for the roll reaction. Keyboards and
+other devices are not included.
 
 ### From source
 
-With **Go 1.26 or later**:
+With **Go 1.26 or later**, in an X11 session:
 
 ```sh
 go run ./cmd/assets
 go run ./cmd/catcursor --no-tray
 ```
 
+For the scroll reaction from source, copy
+`packaging/deepin/70-animals-cursor-input.rules` to `/etc/udev/rules.d/` and
+reload udev rules. Without this rule the companion works normally; only the
+scroll reaction is off.
+
 ## Use
 
-**X11** — works directly. Run `animals-cursor`, or open **Settings** from the
-  tray icon.
+Animals cursor for Deepin runs on an **X11 session**. Run `animals-cursor`, or
+open **Settings** from the tray icon.
 
 Command-line options:
 
@@ -69,7 +98,7 @@ animals-cursor --animal red-panda --size medium --gap normal --speed quick
 
 Options: `--animal NAME`, `--size small|medium|large|extra`,
 `--gap close|normal|wide`, `--speed slow|quick|instant`, `--still`,
-`--no-sleep`, `--no-tray`, `--x11`, `--smoke`, `--settings`, `--version`.
+`--no-sleep`, `--no-tray`, `--smoke`, `--settings`, `--version`.
 
 Preferences are stored in `~/.config/cat-cursor-desktop/preferences.json`.
 
@@ -84,13 +113,14 @@ sh packaging/build-deb.sh
 
 Project layout:
 
-- `cmd/catcursor` — Linux desktop application: X11 backend, tray menu, animation loop.
+- `cmd/catcursor` — Linux desktop application: X11 backend, tray menu,
+  animation loop, settings launcher and scroll reader.
 - `internal/cat` — Go 3D renderer (cats), `internal/zoo` — the other 32
   animals, `internal/panel` — settings preview, `internal/cursor` — Xcursor
   theme files.
 - `settings/settings_qt.py` — Qt 6 settings window and About dialog.
 - `cmd/assets` — settings portraits and optional Xcursor themes.
-- `packaging/` — `.deb` build script and Deepin metadata.
+- `packaging/` — `.deb` build script, Deepin metadata and udev rule.
 - `tests/` — Xcursor, preview and tray checks.
 
 ## Credits
@@ -111,5 +141,4 @@ for the original project's terms.
 
 - Source code: <https://github.com/coatimundiapps/Animals_for_Deepin>
 - Changelog: [CHANGELOG.md](CHANGELOG.md)
-- Wayland / Treeland: [treeland/README.md](treeland/README.md)
 - Linux notes: [packaging/linux.txt](packaging/linux.txt)

@@ -23,13 +23,19 @@ for the Deepin chameleon style). It keeps the live preview when the
 companion runs. Files: /usr/share/animals-cursor/settings/settings_qt.py
 and /usr/share/animals-cursor/settings/icons/.
 
-Wayland (Treeland)  |  Needs the Treeland patch
+Scroll reaction and /dev/input
+The package installs /usr/lib/udev/rules.d/70-animals-cursor-input.rules.
+It gives the active local user (TAG+="uaccess") read access to mouse and
+touchpad event devices only, so the app can read wheel and two-finger
+scroll events even when its overlay window has no focus. Keyboards are not
+included. From a source run, copy the same file to /etc/udev/rules.d/ and
+reload udev rules (udevadm control --reload-rules, then udevadm trigger
+--subsystem-match=input, as root). Without this access the companion works
+normally and only the scroll reaction is off.
 
-Treeland does not give the global pointer position to normal clients.
-The proposed protocol treeland_cursor_position_v1 and its Treeland patch
-are in treeland/README.md. Without the patch, the application stops with
-a message. XWayland (--x11) shows the overlay, but the pointer position
-does not follow outside X11 windows.
+X11 only
+Animals cursor for Deepin runs on an X11 session. A Wayland session is not
+supported.
 
 Optional Xcursor themes  |  Animated pointer
 

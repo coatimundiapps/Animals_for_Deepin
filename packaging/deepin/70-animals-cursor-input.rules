@@ -1,0 +1,6 @@
+# Give the active local user read access to mouse and touchpad event devices.
+# This lets Animals cursor for Deepin read wheel and two-finger scroll events
+# even when its overlay window has no focus. Keyboards and other input devices
+# are not included.
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_MOUSE}=="1", TAG+="uaccess"
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_TOUCHPAD}=="1", TAG+="uaccess"

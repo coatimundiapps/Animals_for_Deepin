@@ -28,6 +28,25 @@ This application is based on Cat Cursor by danielc852
 - Deepin .deb package with a desktop entry, the app icon and a login
   autostart entry (`/etc/xdg/autostart/animals-cursor.desktop`).
 
+### New comforts
+
+- Scroll reaction: a mouse wheel turn or a two-finger touchpad scroll makes
+  the companion roll. The application reads wheel and touchpad events from
+  `/dev/input` even when its overlay window has no focus. The `.deb` installs
+  a udev rule (`70-animals-cursor-input.rules`)
+  that grants the active local user read access to mice and touchpads only;
+  keyboards are excluded. Without access to the devices the companion still
+  works normally.
+
+- Yarn ball toy: after ten seconds without pointer movement, a small yarn ball
+  rolls near the resting animal. Moving the pointer stops it.
+- Optional quiet sounds in Settings (off by default): soft tones on click,
+  when the toy appears and when the animal falls asleep. Playback uses
+  `pw-play`, `paplay` or `aplay` when available.
+- Optional "Hide system pointer" switch in Settings: hides the system arrow
+  with XFixes while the animal is visible, and restores it when the companion
+  is paused or closed.
+
 ### Deepin package and tray
 
 - The package now installs all hicolor icon sizes from `assets/hicolor`.
@@ -38,10 +57,7 @@ This application is based on Cat Cursor by danielc852
 - Windows, macOS and GNOME extension files were removed; the project keeps
   only the Linux / Deepin application.
 
-### Wayland (Treeland)
+### Platform
 
-- New pure-Go Wayland backend for Treeland: one click-through layer-shell
-  surface per output, wl_shm buffers, per-output logical position.
-- New protocol `treeland_cursor_position_v1` to read the pointer position and
-  the pointer buttons. Treeland needs the patch in `treeland/` to expose it;
-  the X11 backend is unchanged.
+- X11 only: the Treeland/Wayland backend, its protocol patch and the
+  `--x11` switch were removed.

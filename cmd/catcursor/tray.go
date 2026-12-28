@@ -145,6 +145,7 @@ func (a *app) runOverlay(t *tray) error {
 		return err
 	}
 	defer o.close()
+	a.scrollCh = startInputReader()
 	timer := time.NewTimer(0)
 	defer timer.Stop()
 	interrupts := make(chan os.Signal, 1)

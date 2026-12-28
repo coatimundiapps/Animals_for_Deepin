@@ -5,5 +5,9 @@ if [ "$1" = "configure" ]; then
         gtk-update-icon-cache -q -t /usr/share/icons/hicolor || true
     command -v update-desktop-database >/dev/null 2>&1 &&
         update-desktop-database -q /usr/share/applications || true
+    if command -v udevadm >/dev/null 2>&1; then
+        udevadm control --reload-rules >/dev/null 2>&1 || true
+        udevadm trigger --subsystem-match=input --action=change >/dev/null 2>&1 || true
+    fi
 fi
 exit 0
