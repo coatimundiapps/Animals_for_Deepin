@@ -22,11 +22,15 @@ type tray struct {
 	kids         [][]*systray.MenuItem
 	options      []*systray.MenuItem
 	settingsItem *systray.MenuItem
+	placeItem    *systray.MenuItem
 	resetItem    *systray.MenuItem
 	quitItem     *systray.MenuItem
 	done         chan struct{}
 	coat         cat.Coat
 	lang         string
+	dark         bool
+	theme        string
+	lastTheme    time.Time
 }
 
 func (t *tray) watch(id int, item *systray.MenuItem) {
@@ -52,12 +56,25 @@ func (t *tray) build() {
 	lang := a.lang()
 	t.lang = lang
 	t.coat = a.settings.Coat
-	systray.SetIcon(cat.TrayIcon(t.coat))
+	t.theme = a.settings.Theme
+	t.lastTheme = time.Now()
+	t.dark = systemDark()
+	if t.theme == "dark" {
+		t.dark = true
+	} else if t.theme == "light" {
+		t.dark = false
+	}
+	systray.SetIcon(cat.TrayIconTheme(t.coat, t.dark))
 	systray.SetTitle(title)
-	systray.SetTooltip(title)
+	systray.SetTooltip(tooltipTitle(lang, a.statusKey))
 	t.settingsItem = systray.AddMenuItem(T(lang, "settings"), T(lang, "settings_tip"))
 	t.watch(settingsWindow, t.settingsItem)
 	t.watch(toggle, systray.AddMenuItem(a.pauseTitle(), T(lang, "showhide_tip")))
+	systray.AddSeparator()
+	t.watch(nextAnimal, systray.AddMenuItem(T(lang, "next_animal"), ""))
+	t.watch(prevAnimal, systray.AddMenuItem(T(lang, "prev_animal"), ""))
+	t.placeItem = systray.AddMenuItem(T(lang, "place_toy"), T(lang, "place_toy_tip"))
+	t.watch(placeToy, t.placeItem)
 	systray.AddSeparator()
 	for _, g := range a.groups() {
 		parent := systray.AddMenuItem(g.title, "")
@@ -85,9 +102,24 @@ func (t *tray) sync() {
 	if t.items == nil {
 		return
 	}
-	if t.coat != t.a.settings.Coat {
-		t.coat = t.a.settings.Coat
-		systray.SetIcon(cat.TrayIcon(t.coat))
+	s := t.a.settings
+	if s.Theme != t.theme || time.Since(t.lastTheme) > 5*time.Second {
+		t.theme = s.Theme
+		t.lastTheme = time.Now()
+		dark := systemDark()
+		if t.theme == "dark" {
+			dark = true
+		} else if t.theme == "light" {
+			dark = false
+		}
+		if dark != t.dark {
+			t.dark = dark
+			systray.SetIcon(cat.TrayIconTheme(t.coat, t.dark))
+		}
+	}
+	if t.coat != s.Coat {
+		t.coat = s.Coat
+		systray.SetIcon(cat.TrayIconTheme(t.coat, t.dark))
 	}
 	if lang := t.a.lang(); lang != t.lang {
 		t.lang = lang
@@ -110,9 +142,17 @@ func (t *tray) sync() {
 				t.options[i].SetTitle(o.label)
 			}
 		}
+		t.items[nextAnimal].SetTitle(T(lang, "next_animal"))
+		t.items[prevAnimal].SetTitle(T(lang, "prev_animal"))
+		t.placeItem.SetTitle(T(lang, "place_toy"))
+		t.placeItem.SetTooltip(T(lang, "place_toy_tip"))
 		t.resetItem.SetTitle(T(lang, "reset"))
 		t.quitItem.SetTitle(fmt.Sprintf(T(lang, "quit"), title))
 	}
+	if lang := t.a.lang(); lang != t.lang {
+		t.lang = lang
+	}
+	systray.SetTooltip(tooltipTitle(t.lang, t.a.statusKey))
 	t.items[toggle].SetTitle(t.a.pauseTitle())
 	check := func(id int, yes bool) {
 		item := t.items[id]
@@ -160,18 +200,23 @@ func (a *app) runOverlay(t *tray) error {
 			if a.choose(id) {
 				return nil
 			}
-			if id == toggle {
+			if id == toggle || id == placeToy {
 				t.sync()
 			}
 			timer.Reset(0)
 		case <-timer.C:
 			started := time.Now()
+			status := a.statusKey
 			delay, err := a.tick(o, started)
 			if err == end {
 				return nil
 			}
 			if err != nil {
+				logError("overlay loop: %v", err)
 				return err
+			}
+			if a.statusKey != status {
+				t.sync()
 			}
 			timer.Reset(max(time.Millisecond, delay-time.Since(started)))
 		}
@@ -211,4 +256,11 @@ func bgra(dst, src []byte) {
 	for i := 0; i < len(src); i += 4 {
 		dst[i], dst[i+1], dst[i+2], dst[i+3] = src[i+2], src[i+1], src[i], src[i+3]
 	}
+}
+
+func tooltipTitle(lang, key string) string {
+	if key == "" {
+		return title
+	}
+	return title + " — " + T(lang, "status_"+key)
 }

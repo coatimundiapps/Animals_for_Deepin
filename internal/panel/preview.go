@@ -88,7 +88,11 @@ func (p *Preview) Draw(s cat.Settings, size, mouse image.Point, buttons uint8, s
 		mouse = image.Pt(x, y)
 		buttons = 0
 	}
-	sc := p.follower.Advance(dt, cat.Sample{Pointer: mouse, Screen: preview, Scale: scale * 1.4, Buttons: buttons}, s)
+	sc := p.follower.Advance(dt, cat.Sample{Pointer: mouse, Screen: preview, Scale: scale * 1.4, Buttons: buttons, Now: now}, s)
+	if s.Seasonal {
+		sc.Pose.Accessory = cat.SeasonalAccessory(now)
+	}
+	sc.Pose.Palette = cat.ColorThemeIndex(s.CoatTheme)
 	f := p.renderer.Render(sc.Pose, sc.Height)
 	pos := f.Place(sc.Origin, preview)
 	target := f.Image.Rect.Add(pos).Intersect(preview)

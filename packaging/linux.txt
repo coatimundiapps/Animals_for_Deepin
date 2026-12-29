@@ -2,7 +2,7 @@ Animals cursor for Deepin (Linux)
 
 Deepin 25 / Debian package
 
-Install dist/animals-cursor-deepin_1.0.0_amd64.deb with sudo apt install.
+Install dist/animals-cursor-deepin_1.1.0_amd64.deb with sudo apt install.
 The launcher entry "Animals cursor for Deepin" opens the settings window.
 The package starts the companion at login for every user
 (/etc/xdg/autostart/animals-cursor.desktop).
@@ -47,3 +47,10 @@ or Cat Cursor Orange in your desktop's cursor settings.
 
 Switch back to your previous theme before deleting the CatCursor-Black and
 CatCursor-Orange folders from the icons directory printed by the installer.
+
+New settings (profiles, theme, autostart, second animal, roam freely, delays,
+sound volume) are stored in ~/.config/cat-cursor-desktop/preferences.json by
+the Qt settings window. Profiles are in profiles.json in the same directory.
+The "Start at login" switch writes ~/.config/autostart/animals-cursor.desktop.
+The "Test sound" button writes a marker in the runtime directory; the running
+companion plays the tones. The --test-sound option plays them directly.

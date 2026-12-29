@@ -8,6 +8,7 @@ import (
 	"image"
 	"os"
 	"testing"
+	"time"
 )
 
 func TestXWindow(t *testing.T) {
@@ -53,7 +54,7 @@ func TestXWindow(t *testing.T) {
 		}
 		var r cat.Renderer
 		for _, h := range []int{38, 56, 208, 384, 56} {
-			f := r.Render(cat.Pose{Action: cat.Walk, Phase: .5, Heading: 2.31}, h)
+			f := r.Render(cat.Pose{Action: cat.Walk, Phase: .5, Heading: 2.31, Coat: cat.Black}, h)
 			p := f.Ink.Min.Add(f.Ink.Max).Div(2)
 			top := m.Pointer.Sub(p)
 			if err = o.paint(f.Image, top, true); err != nil {
@@ -69,7 +70,7 @@ func TestXWindow(t *testing.T) {
 			}
 			g, err := x.GetGeometry(w.conn, x.Drawable(w.win)).Reply()
 			if err != nil || int(g.Width) != 2*h || image.Pt(int(g.X), int(g.Y)) != top {
-				t.Fatalf("window dimensions incorrect at %d: %v", h, err)
+				t.Fatalf("window dimensions incorrect at %d: geometry %+v at %d,%d want %d x %d at %+v (%v)", h, g, g.X, g.Y, 2*h, 2*h, top, err)
 			}
 			if _, _, err := o.sample(); err != nil {
 				t.Fatal(err)
@@ -81,5 +82,60 @@ func TestXWindow(t *testing.T) {
 			}
 		}
 		o.close()
+	}
+}
+
+func TestOverlayToyAndPresentation(t *testing.T) {
+	if os.Getenv("CAT_CURSOR_NATIVE_TEST") != "1" {
+		t.Skip("requires a private X display")
+	}
+	a := app{smoke: true}
+	o, err := a.open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer o.close()
+	w := o.(*xOverlay)
+	ts, ok := o.(toySurface)
+	if !ok {
+		t.Fatal("overlay cannot show a placed toy")
+	}
+	tile, _ := cat.ToyTile(56, .5, cat.ToyBall)
+	top := image.Pt(30, 40)
+	ts.showToy(tile, top)
+	g, err := x.GetGeometry(w.conn, x.Drawable(w.toy)).Reply()
+	if err != nil || int(g.Width) != tile.Rect.Dx() || int(g.Height) != tile.Rect.Dy() || image.Pt(int(g.X), int(g.Y)) != top {
+		t.Fatalf("toy window geometry: %+v %v", g, err)
+	}
+	input, err := shape.GetRectangles(w.conn, w.toy, shape.SkInput).Reply()
+	if err != nil || len(input.Rectangles) > 0 {
+		t.Fatalf("toy window intercepts input: %v", err)
+	}
+	ts.hideToy()
+	attr, err := x.GetWindowAttributes(w.conn, w.toy).Reply()
+	if err != nil || attr.MapState != x.MapStateUnmapped {
+		t.Fatal("toy window did not hide")
+	}
+	c := w.conn
+	fake, err := x.NewWindowId(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = x.CreateWindowChecked(c, 0, fake, w.root, 0, 0, 10, 10, 0, x.WindowClassInputOutput, 0, 0, nil).Check(); err != nil {
+		t.Fatal(err)
+	}
+	defer x.DestroyWindow(c, fake)
+	class := []byte("zoom\x00Zoom\x00")
+	x.ChangeProperty(c, x.PropModeReplace, fake, x.AtomWmClass, x.AtomString, 8, uint32(len(class)), class)
+	list := []byte{byte(fake), byte(fake >> 8), byte(fake >> 16), byte(fake >> 24)}
+	x.ChangeProperty(c, x.PropModeReplace, w.root, w.atomClientList, x.AtomWindow, 32, 1, list)
+	w.lastPresent = time.Time{}
+	if !o.(presenter).presenting() {
+		t.Fatal("meeting window was not detected")
+	}
+	x.DeleteProperty(c, w.root, w.atomClientList)
+	w.lastPresent = time.Time{}
+	if o.(presenter).presenting() {
+		t.Fatal("session did not resume after the meeting window closed")
 	}
 }

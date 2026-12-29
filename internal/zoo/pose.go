@@ -95,6 +95,11 @@ func (a *Animal) face(r rig, m *motion, nod, tilt, turn float64) {
 	s = s.mul(math.Cos(tilt)).add(u.mul(math.Sin(tilt)))
 	u = f.cross(s)
 	h := rig{r.c, f, s, u, r.pos(m.skull)}
+	c := r.c
+	c.headX = h.origin.x*c.k + c.cx
+	c.headY = (h.origin.y*Pitch-h.origin.z*rise)*c.k + c.cy
+	c.headR = R * c.k
+	c.headAngle = math.Atan2(u.x, -(u.y*Pitch - u.z*rise))
 	look := h.nod(.22)
 	skin := look.shader(R, func(q vec) rgb {
 		if c, ok := a.eye(m, q.x, q.y, q.z); ok {

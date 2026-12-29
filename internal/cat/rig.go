@@ -79,6 +79,8 @@ type Pose struct {
 	Action         Action
 	Phase, Heading float64
 	Coat           Coat
+	Accessory      uint8
+	Palette        uint8
 }
 
 const (
@@ -150,6 +152,10 @@ func (r rig) face(center vec, radius, nod, tilt, turn, fold float64) {
 	r.crown = r.look.cross(s)
 	r.headPos = h.origin
 	r.headRadius = radius
+	r.headX = h.origin.x*r.k + r.cx
+	r.headY = (h.origin.y*Pitch-h.origin.z*rise)*r.k + r.cy
+	r.headR = radius * r.k
+	r.headAngle = math.Atan2(u.x, -(u.y*Pitch - u.z*rise))
 	// Tufts use a tapered profile. Their inner surfaces point away when
 	// the cat shows its back.
 	for _, d := range []float64{-1, 1} {

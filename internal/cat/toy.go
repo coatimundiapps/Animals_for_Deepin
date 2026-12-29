@@ -6,11 +6,30 @@ import (
 	"math"
 )
 
-// DrawToy draws a small yarn ball that rolls near the resting companion.
-// anchor is the screen position of the animal's feet, height its drawn size
-// and phase elapsed seconds since the toy appeared. The destination image is
-// premultiplied RGBA.
+// Toy kinds. The companion cycles through them at each new play session.
+const (
+	ToyYarn = iota
+	ToyBall
+	ToyBubbles
+)
+
+// DrawToy draws a yarn ball, kept for callers that do not choose a kind.
 func DrawToy(dst *image.RGBA, anchor image.Point, height int, phase float64) {
+	DrawToyKind(dst, anchor, height, phase, ToyYarn)
+}
+
+// DrawToyKind draws a toy near the resting companion. anchor is the screen
+// position of the animal's feet, height its drawn size and phase elapsed
+// seconds since the toy appeared. The destination image is premultiplied RGBA.
+func DrawToyKind(dst *image.RGBA, anchor image.Point, height int, phase float64, kind int) {
+	switch kind {
+	case ToyBall:
+		drawBall(dst, anchor, height, phase)
+		return
+	case ToyBubbles:
+		drawBubbles(dst, anchor, height, phase)
+		return
+	}
 	if dst == nil || height <= 0 {
 		return
 	}
@@ -114,4 +133,98 @@ func blendPixel(dst *image.RGBA, x, y int, c color.NRGBA, alpha float64) {
 	dst.Pix[i+1] = uint8(clamp(sg+float64(dst.Pix[i+1])*inv, 0, 255))
 	dst.Pix[i+2] = uint8(clamp(sb+float64(dst.Pix[i+2])*inv, 0, 255))
 	dst.Pix[i+3] = uint8(clamp((a+da*inv)*255, 0, 255))
+}
+
+func drawBall(dst *image.RGBA, anchor image.Point, height int, phase float64) {
+	if dst == nil || height <= 0 {
+		return
+	}
+	h := float64(height)
+	r := math.Max(2.5, h*.13)
+	cx := float64(anchor.X) + .78*h*math.Sin(phase*1.5)
+	// Bounce on the ground line in front of the animal.
+	bounce := math.Abs(math.Sin(phase*3.2)) * .22 * h
+	cy := float64(anchor.Y) + .34*h - bounce
+	shc := color.NRGBA{0, 0, 0, 70}
+	for y := int(cy + r*.45); y <= int(cy+r*1.15); y++ {
+		for x := int(cx - r*1.15); x <= int(cx+r*1.15); x++ {
+			dx, dy := (float64(x)-cx)/(r*1.15), (float64(y)-(cy+r*.72))/(r*.28)
+			if dx*dx+dy*dy <= 1 {
+				blendPixel(dst, x, y, shc, .35)
+			}
+		}
+	}
+	base := color.NRGBA{86, 168, 232, 255}
+	light := color.NRGBA{196, 228, 255, 255}
+	shade := color.NRGBA{40, 98, 170, 255}
+	for y := int(cy - r - 1); y <= int(cy+r+1); y++ {
+		for x := int(cx - r - 1); x <= int(cx+r+1); x++ {
+			dx, dy := float64(x)+.5-cx, float64(y)+.5-cy
+			d := math.Hypot(dx, dy)
+			if d > r+.5 {
+				continue
+			}
+			cov := clamp(r+.5-d, 0, 1)
+			l := clamp(.72-.42*(dx/r)-.46*(dy/r), 0, 1)
+			c := mixColor(shade, base, light, l)
+			// A pale curved stripe moves as the ball bounces.
+			stripe := math.Sin(math.Atan2(dy, dx)*2 + phase*4)
+			if math.Abs(dx/r)+math.Abs(dy/r) < .62 && stripe > -.2 {
+				c = mixRGBA(c, color.NRGBA{250, 250, 250, 255}, .5)
+			}
+			blendPixel(dst, x, y, c, cov)
+		}
+	}
+}
+
+func drawBubbles(dst *image.RGBA, anchor image.Point, height int, phase float64) {
+	if dst == nil || height <= 0 {
+		return
+	}
+	h := float64(height)
+	for i := 0; i < 5; i++ {
+		fi := float64(i)
+		r := math.Max(2, h*(.055+.022*math.Sin(fi*2.1+1)))
+		cx := float64(anchor.X) + .55*h*math.Sin(phase*(.8+.13*fi)+fi*1.7)
+		cy := float64(anchor.Y) + .28*h - math.Mod(phase*(.28+.06*fi)+fi*.23, 1.0)*.72*h
+		alpha := .55 * math.Sin(math.Pi*math.Mod(phase*(.28+.06*fi)+fi*.23, 1.0))
+		if alpha <= .02 {
+			continue
+		}
+		fill := color.NRGBA{190, 230, 255, 255}
+		edge := color.NRGBA{120, 185, 240, 255}
+		for y := int(cy - r - 1); y <= int(cy+r+1); y++ {
+			for x := int(cx - r - 1); x <= int(cx+r+1); x++ {
+				dx, dy := float64(x)+.5-cx, float64(y)+.5-cy
+				d := math.Hypot(dx, dy)
+				if d > r+.5 {
+					continue
+				}
+				cov := clamp(r+.5-d, 0, 1)
+				ring := clamp(1-(r-d)/math.Max(1, r*.28), 0, 1)
+				c := mixRGBA(fill, edge, ring)
+				blendPixel(dst, x, y, c, cov*alpha)
+				// Small white highlight at the upper left.
+				hx, hy := dx+r*.35, dy+r*.35
+				if hx*hx+hy*hy < (r*.22)*(r*.22) {
+					blendPixel(dst, x, y, color.NRGBA{255, 255, 255, 255}, cov*alpha*1.5)
+				}
+			}
+		}
+	}
+}
+
+// ToyTile draws a placed toy on a transparent tile. The returned image and
+// anchor point let the desktop place the toy at fixed screen coordinates.
+func ToyTile(height int, phase float64, kind int) (*image.RGBA, image.Point) {
+	if height <= 0 {
+		return image.NewRGBA(image.Rect(0, 0, 1, 1)), image.Point{}
+	}
+	h := float64(height)
+	w := int(math.Ceil(h * 2.4))
+	ht := int(math.Ceil(h * 1.6))
+	tile := image.NewRGBA(image.Rect(0, 0, max(1, w), max(1, ht)))
+	anchor := image.Pt(w/2, int(math.Round(h*.9)))
+	DrawToyKind(tile, anchor, height, phase, kind)
+	return tile, anchor
 }

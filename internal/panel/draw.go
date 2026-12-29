@@ -203,6 +203,9 @@ func (m *Model) Draw(s cat.Settings, size, mouse image.Point, buttons uint8, now
 	draw.Draw(m.front, m.front.Rect, m.base, image.Point{}, draw.Src)
 	dest := f.Image.Rect.Add(pos).Intersect(preview)
 	draw.Draw(m.front, dest, f.Image, dest.Min.Sub(pos), draw.Over)
+	if sc.Toy {
+		cat.DrawToyKind(m.front, pos.Add(f.Origin), sc.Height, sc.ToyPhase, sc.ToyKind)
+	}
 	if !tracking {
 		Arrow(m.front, mouse, m.scale*1.04)
 	}

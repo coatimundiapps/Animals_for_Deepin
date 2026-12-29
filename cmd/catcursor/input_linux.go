@@ -14,12 +14,15 @@ package main
 import (
 	"encoding/binary"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
 )
+
+var inputWarn, inputNone sync.Once
 
 const (
 	evSyn = 0
@@ -172,6 +175,9 @@ func startInputReader() <-chan int {
 		for {
 			devs = scanInputDevices(devs)
 			if len(devs) == 0 {
+				inputNone.Do(func() {
+					logError("input: no readable mouse or touchpad device; scroll reaction is off until one is available")
+				})
 				time.Sleep(2 * time.Second)
 				continue
 			}
@@ -185,6 +191,7 @@ func startInputReader() <-chan int {
 				if err == unix.EINTR {
 					continue
 				}
+				inputWarn.Do(func() { logError("input: poll failed: %v", err) })
 				time.Sleep(time.Second)
 				continue
 			}

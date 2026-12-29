@@ -4,6 +4,7 @@ import (
 	"image"
 	"math"
 
+	"catcursor/internal/decor"
 	"catcursor/internal/zoo"
 )
 
@@ -24,14 +25,18 @@ type Renderer struct {
 	edge                        []uint8
 	look, right, crown, headPos vec
 	headRadius, shadowSize      float64
+	headX, headY, headR         float64
+	headAngle                   float64
 	last                        Pose
 	valid                       bool
 	animals                     zoo.Renderer
+	seamDepth                   float32
+	drawn                       image.Rectangle
 }
 
 func (r *Renderer) Render(p Pose, height int) Frame {
 	if i := p.Coat.ZooIndex(); i >= 0 {
-		pose := zoo.Pose{Action: zoo.Action(p.Action), Phase: p.Phase, Heading: p.Heading}
+		pose := zoo.Pose{Action: zoo.Action(p.Action), Phase: p.Phase, Heading: p.Heading, Accessory: p.Accessory, Palette: p.Palette}
 		return Frame(r.animals.Render(i, pose, height))
 	}
 	height = min(max(height, 16), 384)
@@ -61,12 +66,18 @@ func (r *Renderer) Render(p Pose, height int) Frame {
 		clear(r.part)
 		clear(r.edge)
 	}
+	r.seamDepth = float32(2 * r.k)
 	r.last = p
 	r.valid = true
+	r.drawn = image.Rectangle{Min: image.Pt(r.width, r.width)}
 	s, c := math.Sincos(p.Heading)
 	rig{r, vec{c, s, 0}, vec{-s, c, 0}, vec{0, 0, 1}, vec{}}.pose(p)
-	r.outline()
-	r.composite()
+	reach := int(math.Ceil(5.6*r.k)) + 4
+	figure := r.drawn.Inset(-reach).Intersect(image.Rect(1, 1, r.width-1, r.width-1))
+	r.outline(figure)
+	r.composite(figure)
+	fss := float64(max(1, r.samples))
+	decor.Apply(r.frame.Image, &r.frame.Ink, p.Accessory, p.Palette, r.headX/fss, r.headY/fss, r.headR/fss, r.headAngle)
 	return r.frame
 }
 
@@ -79,22 +90,33 @@ func (r *Renderer) sphere(v vec, radius float64, id uint8) {
 func (r *Renderer) disc(x, y, z, w float64, id uint8) {
 	n := r.width
 	y0, y1 := max(0, int(math.Ceil(y-w))), min(n-1, int(y+w))
+	d := &r.drawn
+	d.Min.X, d.Min.Y = min(d.Min.X, max(0, int(x-w))), min(d.Min.Y, y0)
+	d.Max.X, d.Max.Y = max(d.Max.X, min(n-1, int(x+w))+1), max(d.Max.Y, y1+1)
+	depth, part := r.depth, r.part
+	ww := w * w
 	for j := y0; j <= y1; j++ {
 		dy := float64(j) - y
-		w2 := w*w - dy*dy
+		w2 := ww - dy*dy
 		if w2 < 0 {
 			continue
 		}
 		dx := math.Sqrt(w2)
 		left, right := max(0, int(math.Ceil(x-dx))), min(n-1, int(x+dx))
-		for i := left; i <= right; i++ {
-			dx := float64(i) - x
-			front := float32(z + math.Sqrt(w2-dx*dx))
-			at := n*j + i
-			if front > r.depth[at] {
-				r.depth[at] = front
-				r.part[at] = id
+		if left > right {
+			continue
+		}
+		row := j * n
+		rowDepth := depth[row+left : row+right+1]
+		rowPart := part[row+left : row+right+1]
+		fx := float64(left) - x
+		for k := range rowDepth {
+			front := float32(z + math.Sqrt(w2-fx*fx))
+			if front > rowDepth[k] {
+				rowDepth[k] = front
+				rowPart[k] = id
 			}
+			fx++
 		}
 	}
 }
@@ -126,24 +148,42 @@ func (r *Renderer) snores(v vec, phase float64) {
 
 // A chamfer distance transform supplies a uniform edge even where multiple
 // legs, the head and the tail overlap. Zero is outside the soft shadow.
-func (r *Renderer) outline() {
-	n, e := r.width, r.edge
-	for i := n + 1; i < len(e)-n-1; i++ {
-		if r.part[i] != 0 {
-			e[i] = 255
-			continue
-		}
-		straight := int(max(e[i-1], e[i-n])) - 8
-		diagonal := int(max(e[i-n-1], e[i-n+1])) - 11
-		e[i] = uint8(max(0, straight, diagonal))
+func (r *Renderer) outline(area image.Rectangle) {
+	if area.Empty() {
+		return
 	}
-	for i := len(e) - n - 2; i > n; i-- {
-		if e[i] == 255 {
-			continue
+	n, e, at := r.width, r.edge, r.part
+	x0, x1 := area.Min.X, area.Max.X
+	for y := area.Min.Y; y < area.Max.Y; y++ {
+		base := y * n
+		cur := e[base+x0-1 : base+x1+1]
+		up := e[base-n+x0-1 : base-n+x1+1]
+		parts := at[base+x0 : base+x1]
+		for k := range parts {
+			o := k + 1
+			if parts[k] != 0 {
+				cur[o] = 255
+				continue
+			}
+			straight := int(max(cur[k], up[o])) - 8
+			diagonal := int(max(up[k], up[k+2])) - 11
+			cur[o] = uint8(max(0, straight, diagonal))
 		}
-		straight := int(max(e[i+1], e[i+n])) - 8
-		diagonal := int(max(e[i+n-1], e[i+n+1])) - 11
-		e[i] = uint8(max(int(e[i]), straight, diagonal))
+	}
+	for y := area.Max.Y - 1; y >= area.Min.Y; y-- {
+		base := y * n
+		cur := e[base+x0-1 : base+x1+1]
+		down := e[base+n+x0-1 : base+n+x1+1]
+		parts := at[base+x0 : base+x1]
+		for k := len(parts) - 1; k >= 0; k-- {
+			o := k + 1
+			if cur[o] == 255 {
+				continue
+			}
+			straight := int(max(cur[o+1], down[o])) - 8
+			diagonal := int(max(down[k], down[k+2])) - 11
+			cur[o] = uint8(max(int(cur[o]), straight, diagonal))
+		}
 	}
 }
 
@@ -206,6 +246,7 @@ func (r *Renderer) faceColor(x, y, z float64) rgb {
 
 func (r *Renderer) pigment(at int, x, y float64) rgb {
 	id := r.part[at]
+	depthAt := r.depth[at]
 	n := r.width
 	ginger := r.last.Coat == Ginger
 	col := coal
@@ -220,7 +261,7 @@ func (r *Renderer) pigment(at int, x, y float64) rgb {
 	case paper:
 		return cream
 	case head:
-		col = r.faceColor(x, y, (float64(r.depth[at])-1024)/r.k)
+		col = r.faceColor(x, y, (float64(depthAt)-1024)/r.k)
 	case inner:
 		if ginger {
 			return 0xe77e30
@@ -235,7 +276,7 @@ func (r *Renderer) pigment(at int, x, y float64) rgb {
 	if at > n && at < len(r.part)-n-1 {
 		for _, i := range [...]int{at - 1, at + 1, at - n, at + n} {
 			other := r.part[i]
-			if other != 0 && other != id && other != ear && id != ear && r.depth[at]-r.depth[i] > float32(2*r.k) {
+			if other != 0 && other != id && other != ear && id != ear && depthAt-r.depth[i] > r.seamDepth {
 				if ginger {
 					return 0xab501d
 				}
@@ -248,42 +289,54 @@ func (r *Renderer) pigment(at int, x, y float64) rgb {
 
 // Resolve samples in premultiplied space. The faint ground shadow rotates
 // with the feet separately from the crisp white rim and its drop shadow.
-func (r *Renderer) composite() {
+func (r *Renderer) composite(figure image.Rectangle) {
 	img := r.frame.Image
 	n, ss := r.width, r.samples
 	scale := 1 / r.k
 	const rim = 2.16
-	half := ss * ss / 2
+	q := ss * ss
+	half := q / 2
+	shadowSize := r.shadowSize
 	w := img.Rect.Dx()
 	minX, minY, maxX, maxY := w, w, -1, -1
 	sin, cos := math.Sincos(r.last.Heading)
+	partAll, edgeAll, pix, stride := r.part, r.edge, img.Pix, img.Stride
+	live := !figure.Empty()
 	for j := 0; j < w; j++ {
+		js := j * ss
+		rowOff := j * stride
 		for i := 0; i < w; i++ {
 			red, green, blue, alpha := half, half, half, half
 			solid := false
-			for dy := 0; dy < ss; dy++ {
-				y := float64(j*ss+dy) - r.cy
-				for dx := 0; dx < ss; dx++ {
-					x := float64(i*ss+dx) - r.cx
-					at := (dy+j*ss)*n + i*ss + dx
-					if r.part[at] != 0 {
-						col := r.pigment(at, x*scale, y*scale)
-						red += int(col >> 16)
-						green += int(col >> 8 & 255)
-						blue += int(col & 255)
-						alpha += 255
-						solid = true
-					} else if r.edge[at] != 0 {
-						d := float64(255-r.edge[at]) * .125 * scale
-						if d <= rim {
-							red += 253
-							green += 253
-							blue += 250
+			sx := i * ss
+			if live && sx < figure.Max.X && sx+ss > figure.Min.X && js < figure.Max.Y && js+ss > figure.Min.Y {
+				for dy := 0; dy < ss; dy++ {
+					y := float64(js+dy) - r.cy
+					base := (js+dy)*n + sx
+					partRow := partAll[base : base+ss]
+					edgeRow := edgeAll[base : base+ss]
+					for dx := range partRow {
+						at := base + dx
+						if partRow[dx] != 0 {
+							x := float64(sx+dx) - r.cx
+							col := r.pigment(at, x*scale, y*scale)
+							red += int(col >> 16)
+							green += int(col >> 8 & 255)
+							blue += int(col & 255)
 							alpha += 255
 							solid = true
-						} else if d < 5.6 {
-							v := 5.6 - d
-							alpha += int(2.9 * v * v)
+						} else if edgeRow[dx] != 0 {
+							d := float64(255-edgeRow[dx]) * .125 * scale
+							if d <= rim {
+								red += 253
+								green += 253
+								blue += 250
+								alpha += 255
+								solid = true
+							} else if d < 5.6 {
+								v := 5.6 - d
+								alpha += int(2.9 * v * v)
+							}
 						}
 					}
 				}
@@ -294,21 +347,20 @@ func (r *Renderer) composite() {
 				maxX = max(maxX, i)
 				maxY = max(maxY, j)
 			}
-			q := ss * ss
 			red /= q
 			green /= q
 			blue /= q
 			alpha /= q
 			if alpha < 255 {
-				x, y := (float64(i*ss)-r.cx)*scale-1, (float64(j*ss)-r.cy)*scale/Pitch-2
+				x, y := (float64(sx)-r.cx)*scale-1, (float64(js)-r.cy)*scale/Pitch-2
 				a, b := x*cos+y*sin, x*sin-y*cos
 				falloff := 1 - a*a/1260 - b*b/300
 				if falloff > 0 {
-					alpha += int(float64(255-alpha) * .20 * falloff * falloff * r.shadowSize)
+					alpha += int(float64(255-alpha) * .20 * falloff * falloff * shadowSize)
 				}
 			}
-			off := j*img.Stride + i*4
-			img.Pix[off+0], img.Pix[off+1], img.Pix[off+2], img.Pix[off+3] = byte(red), byte(green), byte(blue), byte(alpha)
+			off := rowOff + i*4
+			pix[off+0], pix[off+1], pix[off+2], pix[off+3] = byte(red), byte(green), byte(blue), byte(alpha)
 		}
 	}
 	r.frame.Ink = image.Rect(minX, minY, maxX+1, maxY+1)

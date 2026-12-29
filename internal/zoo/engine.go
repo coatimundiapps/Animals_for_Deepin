@@ -5,6 +5,8 @@ package zoo
 import (
 	"image"
 	"math"
+
+	"catcursor/internal/decor"
 )
 
 // Action has the same values as cat.Action, so a pose converts directly.
@@ -26,6 +28,8 @@ const (
 type Pose struct {
 	Action         Action
 	Phase, Heading float64
+	Accessory      uint8
+	Palette        uint8
 }
 
 const (
@@ -87,6 +91,12 @@ type canvas struct {
 	shadowSize float64
 	shadowLen  float64
 	pose       Pose
+	seamW      int
+	seamDepth  float32
+	headX      float64
+	headY      float64
+	headR      float64
+	headAngle  float64
 }
 
 type rig struct {
@@ -205,16 +215,34 @@ func (c *canvas) touch(x0, y0, x1, y1 int) {
 	d.Max.X, d.Max.Y = max(d.Max.X, x1+1), max(d.Max.Y, y1+1)
 }
 func (c *canvas) disc(x, y, z, w float64, id uint8) {
-	y0, y1 := max(0, int(math.Ceil(y-w))), min(c.n-1, int(y+w))
-	c.touch(max(0, int(x-w)), y0, min(c.n-1, int(x+w)), y1)
+	n := c.n
+	y0, y1 := max(0, int(math.Ceil(y-w))), min(n-1, int(y+w))
+	c.touch(max(0, int(x-w)), y0, min(n-1, int(x+w)), y1)
+	depth, ats := c.depth, c.at
+	ww := w * w
 	for j := y0; j <= y1; j++ {
-		w2 := w*w - sq(float64(j)-y)
+		dy := float64(j) - y
+		w2 := ww - dy*dy
 		if w2 < 0 {
 			continue
 		}
 		dx := math.Sqrt(w2)
-		for i := max(0, int(math.Ceil(x-dx))); i <= min(c.n-1, int(x+dx)); i++ {
-			c.put(j*c.n+i, float32(z+math.Sqrt(w2-sq(float64(i)-x))), id)
+		left := max(0, int(math.Ceil(x-dx)))
+		right := min(n-1, int(x+dx))
+		if left > right {
+			continue
+		}
+		row := j * n
+		rowDepth := depth[row+left : row+right+1]
+		rowAt := ats[row+left : row+right+1]
+		fx := float64(left) - x
+		for k := range rowDepth {
+			front := float32(z + math.Sqrt(w2-fx*fx))
+			if front > rowDepth[k] {
+				rowDepth[k] = front
+				rowAt[k] = id
+			}
+			fx++
 		}
 	}
 }
@@ -267,6 +295,8 @@ func (r *Renderer) Render(animal int, p Pose, height int) Frame {
 	s, c := math.Sincos(p.Heading)
 	Animals[animal].draw(rig{&r.canvas, vec{c, s, 0}, vec{-s, c, 0}, vec{0, 0, 1}, vec{}})
 	r.finish()
+	fss := float64(max(1, r.ss))
+	decor.Apply(r.frame.Image, &r.frame.Ink, p.Accessory, p.Palette, r.headX/fss, r.headY/fss, r.headR/fss, r.headAngle)
 	return r.frame
 }
 
@@ -294,9 +324,12 @@ func (r *Renderer) reset(w, ss int, k float64, origin image.Point) {
 		clear(r.frame.Image.Pix)
 	}
 	c.k, c.cx, c.cy = k, float64(origin.X*ss)-.5, float64(origin.Y*ss)-.5
+	c.seamW = max(1, int(c.k*.34+.5))
+	c.seamDepth = float32(2 * c.k)
 	c.parts = append(c.parts[:0], part{}) // part 0 is empty space
 	c.drawn = image.Rectangle{Min: image.Pt(n, n)}
 	c.shadowSize, c.shadowLen = 1, 1
+	c.headR, c.headAngle = 0, 0
 }
 
 // finish adds the rim and shadow and resolves the samples, visiting only the
@@ -304,41 +337,52 @@ func (r *Renderer) reset(w, ss int, k float64, origin image.Point) {
 func (r *Renderer) finish() {
 	c := &r.canvas
 	reach := int(5.6*c.k) + 2
-	area := c.drawn.Inset(-reach).Intersect(image.Rect(1, 1, c.n-1, c.n-1))
-	c.outline(area)
+	figure := c.drawn.Inset(-reach).Intersect(image.Rect(1, 1, c.n-1, c.n-1))
+	c.outline(figure)
 	sin, cos := math.Sincos(c.pose.Heading)
 	long, wide := 1260*c.shadowLen, 300.
 	x := math.Sqrt(long*cos*cos+wide*sin*sin) * c.k
 	y := math.Sqrt(long*sin*sin+wide*cos*cos) * c.k * Pitch
 	cx, cy := c.cx+c.k, c.cy+2*Pitch*c.k
 	ground := image.Rect(int(cx-x)-1, int(cy-y)-1, int(cx+x)+2, int(cy+y)+2)
-	area = area.Union(ground).Intersect(image.Rect(0, 0, c.n, c.n))
+	area := figure.Union(ground).Intersect(image.Rect(0, 0, c.n, c.n))
 	ss := c.ss
-	c.composite(&r.frame, image.Rect(area.Min.X/ss, area.Min.Y/ss, (area.Max.X+ss-1)/ss, (area.Max.Y+ss-1)/ss))
+	c.composite(&r.frame, image.Rect(area.Min.X/ss, area.Min.Y/ss, (area.Max.X+ss-1)/ss, (area.Max.Y+ss-1)/ss), figure)
 }
 
 // outline is the cat's chamfer distance transform, limited to one area.
 func (c *canvas) outline(area image.Rectangle) {
-	n, e := c.n, c.edge
+	n, e, at := c.n, c.edge, c.at
+	x0, x1 := area.Min.X, area.Max.X
 	for y := area.Min.Y; y < area.Max.Y; y++ {
-		for i := y*n + area.Min.X; i < y*n+area.Max.X; i++ {
-			if c.at[i] != 0 {
-				e[i] = 255
+		base := y * n
+		cur := e[base+x0-1 : base+x1+1]
+		up := e[base-n+x0-1 : base-n+x1+1]
+		parts := at[base+x0 : base+x1]
+		for k := range parts {
+			o := k + 1
+			if parts[k] != 0 {
+				cur[o] = 255
 				continue
 			}
-			straight := int(max(e[i-1], e[i-n])) - 8
-			diagonal := int(max(e[i-n-1], e[i-n+1])) - 11
-			e[i] = uint8(max(0, straight, diagonal))
+			straight := int(max(cur[k], up[o])) - 8
+			diagonal := int(max(up[k], up[k+2])) - 11
+			cur[o] = uint8(max(0, straight, diagonal))
 		}
 	}
 	for y := area.Max.Y - 1; y >= area.Min.Y; y-- {
-		for i := y*n + area.Max.X - 1; i >= y*n+area.Min.X; i-- {
-			if e[i] == 255 {
+		base := y * n
+		cur := e[base+x0-1 : base+x1+1]
+		down := e[base+n+x0-1 : base+n+x1+1]
+		parts := at[base+x0 : base+x1]
+		for k := len(parts) - 1; k >= 0; k-- {
+			o := k + 1
+			if cur[o] == 255 {
 				continue
 			}
-			straight := int(max(e[i+1], e[i+n])) - 8
-			diagonal := int(max(e[i+n-1], e[i+n+1])) - 11
-			e[i] = uint8(max(int(e[i]), straight, diagonal))
+			straight := int(max(cur[o+1], down[o])) - 8
+			diagonal := int(max(down[k], down[k+2])) - 11
+			cur[o] = uint8(max(int(cur[o]), straight, diagonal))
 		}
 	}
 }
@@ -355,19 +399,20 @@ func (c *canvas) pigment(at int, x, y float64) rgb {
 	id := c.at[at]
 	p := &c.parts[id]
 	col := p.col
+	depthAt := c.depth[at]
 	if p.shade != nil {
-		z := (float64(c.depth[at]) - 4096) / c.k
+		z := (float64(depthAt) - 4096) / c.k
 		d := vec{x, y*Pitch + z*rise, z*Pitch - y*rise}.add(p.frame.origin.mul(-1)).mul(1 / p.k)
 		col = p.shade(vec{d.dot(p.frame.forward), d.dot(p.frame.side), d.dot(p.frame.up)})
 	}
 	if n := c.n; !p.soft && at > 2*n && at < len(c.at)-2*n-1 {
-		w := max(1, int(c.k*.34+.5)) // the cat's seam, kept in proportion at any size
+		w := c.seamW // the cat's seam, kept in proportion at any size
 		for _, i := range [...]int{at - w, at + w, at - w*n, at + w*n} {
 			if i < 0 || i >= len(c.at) {
 				continue
 			}
 			o := c.at[i]
-			if o != 0 && o != id && !c.parts[o].soft && c.depth[at]-c.depth[i] > float32(2*c.k) {
+			if o != 0 && o != id && !c.parts[o].soft && depthAt-c.depth[i] > c.seamDepth {
 				return seam(col)
 			}
 		}
@@ -375,36 +420,48 @@ func (c *canvas) pigment(at int, x, y float64) rgb {
 	return col
 }
 
-func (c *canvas) composite(f *Frame, area image.Rectangle) {
+func (c *canvas) composite(f *Frame, area, figure image.Rectangle) {
 	img, n, ss := f.Image, c.n, c.ss
 	scale := 1 / c.k
 	const rim = 2.16
 	w, q := img.Rect.Dx(), ss*ss
+	half := q / 2
+	shadowLen, shadowSize := 1260*c.shadowLen, c.shadowSize
 	minX, minY, maxX, maxY := w, w, -1, -1
 	sin, cos := math.Sincos(c.pose.Heading)
+	atAll, edgeAll, pix, stride := c.at, c.edge, img.Pix, img.Stride
+	live := !figure.Empty()
 	for j := area.Min.Y; j < area.Max.Y; j++ {
+		js := j * ss
+		rowOff := j * stride
 		for i := area.Min.X; i < area.Max.X; i++ {
-			red, green, blue, alpha := q/2, q/2, q/2, q/2
+			red, green, blue, alpha := half, half, half, half
 			solid := false
-			for dy := 0; dy < ss; dy++ {
-				y := float64(j*ss+dy) - c.cy
-				for dx := 0; dx < ss; dx++ {
-					x := float64(i*ss+dx) - c.cx
-					at := (dy+j*ss)*n + i*ss + dx
-					if c.at[at] != 0 {
-						col := c.pigment(at, x*scale, y*scale)
-						red += int(col >> 16)
-						green += int(col >> 8 & 255)
-						blue += int(col & 255)
-						alpha += 255
-						solid = true
-					} else if c.edge[at] != 0 {
-						d := float64(255-c.edge[at]) * .125 * scale
-						if d <= rim {
-							red, green, blue, alpha = red+253, green+253, blue+250, alpha+255
+			sx := i * ss
+			if live && sx < figure.Max.X && sx+ss > figure.Min.X && js < figure.Max.Y && js+ss > figure.Min.Y {
+				for dy := 0; dy < ss; dy++ {
+					y := float64(js+dy) - c.cy
+					base := (js+dy)*n + sx
+					atRow := atAll[base : base+ss]
+					edgeRow := edgeAll[base : base+ss]
+					for dx := range atRow {
+						at := base + dx
+						if atRow[dx] != 0 {
+							x := float64(sx+dx) - c.cx
+							col := c.pigment(at, x*scale, y*scale)
+							red += int(col >> 16)
+							green += int(col >> 8 & 255)
+							blue += int(col & 255)
+							alpha += 255
 							solid = true
-						} else if d < 5.6 {
-							alpha += int(2.9 * (5.6 - d) * (5.6 - d))
+						} else if edgeRow[dx] != 0 {
+							d := float64(255-edgeRow[dx]) * .125 * scale
+							if d <= rim {
+								red, green, blue, alpha = red+253, green+253, blue+250, alpha+255
+								solid = true
+							} else if d < 5.6 {
+								alpha += int(2.9 * (5.6 - d) * (5.6 - d))
+							}
 						}
 					}
 				}
@@ -414,14 +471,14 @@ func (c *canvas) composite(f *Frame, area image.Rectangle) {
 			}
 			red, green, blue, alpha = red/q, green/q, blue/q, alpha/q
 			if alpha < 255 {
-				x, y := (float64(i*ss)-c.cx)*scale-1, (float64(j*ss)-c.cy)*scale/Pitch-2
+				x, y := (float64(sx)-c.cx)*scale-1, (float64(js)-c.cy)*scale/Pitch-2
 				a, b := x*cos+y*sin, x*sin-y*cos
-				if fall := 1 - a*a/(1260*c.shadowLen) - b*b/300; fall > 0 {
-					alpha += int(float64(255-alpha) * .20 * fall * fall * c.shadowSize)
+				if fall := 1 - a*a/shadowLen - b*b/300; fall > 0 {
+					alpha += int(float64(255-alpha) * .20 * fall * fall * shadowSize)
 				}
 			}
-			o := j*img.Stride + i*4
-			img.Pix[o], img.Pix[o+1], img.Pix[o+2], img.Pix[o+3] = byte(red), byte(green), byte(blue), byte(alpha)
+			o := rowOff + i*4
+			pix[o], pix[o+1], pix[o+2], pix[o+3] = byte(red), byte(green), byte(blue), byte(alpha)
 		}
 	}
 	f.Ink = image.Rect(minX, minY, maxX+1, maxY+1)

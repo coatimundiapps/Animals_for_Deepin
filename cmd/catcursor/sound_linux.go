@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/binary"
+	"fmt"
 	"math"
 	"os"
 	"os/exec"
@@ -32,7 +33,7 @@ func soundPlayer() (string, func(string) []string, bool) {
 	return "", nil, false
 }
 
-func wavTone(tones []struct{ hz, ms float64 }) []byte {
+func wavTone(tones []struct{ hz, ms float64 }, volume int) []byte {
 	const rate = 22050
 	var samples []int16
 	for _, t := range tones {
@@ -41,7 +42,7 @@ func wavTone(tones []struct{ hz, ms float64 }) []byte {
 			u := float64(i) / float64(n)
 			// Fast attack, smooth decay: a quiet, short note.
 			env := math.Min(1, u*12) * math.Pow(1-u, 2.2)
-			v := math.Sin(2*math.Pi*t.hz*float64(i)/rate) * env * 0.22
+			v := math.Sin(2*math.Pi*t.hz*float64(i)/rate) * env * 0.22 * float64(volume) / 100
 			samples = append(samples, int16(v*32767))
 		}
 	}
@@ -71,13 +72,14 @@ var soundFiles = map[string][]struct{ hz, ms float64 }{
 	"purr": {{220, 120}, {260, 120}, {210, 150}},
 }
 
-func soundPath(name string) string {
+func soundPathVolume(name string, volume int) string {
 	notes, ok := soundFiles[name]
 	if !ok {
 		return ""
 	}
+	volume = max(0, min(100, volume))
 	dir := filepath.Join(runtimeDir(), "sounds")
-	path := filepath.Join(dir, name+".wav")
+	path := filepath.Join(dir, fmt.Sprintf("%s-%d.wav", name, volume))
 	if _, err := os.Stat(path); err == nil {
 		return path
 	}
@@ -85,7 +87,7 @@ func soundPath(name string) string {
 		return ""
 	}
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, wavTone(notes), 0600); err != nil {
+	if err := os.WriteFile(tmp, wavTone(notes, volume), 0600); err != nil {
 		return ""
 	}
 	if err := os.Rename(tmp, path); err != nil {
@@ -96,6 +98,7 @@ func soundPath(name string) string {
 }
 
 var soundMu sync.Mutex
+var soundNoPlayer, soundStartErr sync.Once
 
 // playSound starts one quiet sound and returns at once.
 func (a *app) playSound(name string) {
@@ -110,20 +113,47 @@ func (a *app) playSound(name string) {
 	}
 	a.lastSound = time.Now()
 	soundMu.Unlock()
+	playSoundAt(name, a.settings.Volume)
+}
 
-	bin, args, ok := soundPlayer()
-	if !ok {
+func playSoundAt(name string, volume int) {
+	if volume <= 0 {
 		return
 	}
-	path := soundPath(name)
+	bin, args, ok := soundPlayer()
+	if !ok {
+		soundNoPlayer.Do(func() { logError("sound: no audio player found (pw-play, paplay or aplay)") })
+		return
+	}
+	path := soundPathVolume(name, volume)
 	if path == "" {
+		soundStartErr.Do(func() { logError("sound: cannot prepare the sound file in the runtime directory") })
 		return
 	}
 	cmd := exec.Command(bin, args(path)...)
 	if err := cmd.Start(); err != nil {
+		soundStartErr.Do(func() { logError("sound: cannot start %s: %v", bin, err) })
 		return
 	}
 	go func(c *exec.Cmd) {
 		_ = c.Wait()
 	}(cmd)
+}
+
+// testSounds plays every short tone once, used by the Settings test button.
+func testSounds(volume int) {
+	for _, name := range []string{"tap", "toy", "purr", "nap"} {
+		playSoundAt(name, volume)
+		time.Sleep(250 * time.Millisecond)
+	}
+}
+
+// pollSoundTest plays the sounds when Settings writes the test marker.
+func (a *app) pollSoundTest() {
+	marker := filepath.Join(runtimeDir(), "test-sound")
+	if _, err := os.Stat(marker); err != nil {
+		return
+	}
+	_ = os.Remove(marker)
+	go testSounds(a.settings.Volume)
 }

@@ -8,7 +8,7 @@ usual cursor stays visible, and clicks go straight through the animal.
 
 [![Deepin 25](https://img.shields.io/badge/Deepin-25-0081ff)](https://www.deepin.org/)
 [![Platform](https://img.shields.io/badge/platform-Linux%20X11-38414b)](#requirements)
-[![Version](https://img.shields.io/badge/version-1.0.0-2f745d)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.1.0-2f745d)](CHANGELOG.md)
 [![Source](https://img.shields.io/badge/source-GitHub-38414b)](https://github.com/coatimundiapps/Animals_for_Deepin)
 
 ![The 34 animals, from the Coati and the Deepin raccoon to the frog and the turtle](docs/animals.png)
@@ -17,28 +17,83 @@ usual cursor stays visible, and clicks go straight through the animal.
 
 - **34 animals** — Coati (default), Deepin, black cat, orange tabby, dog, fox,
   rabbit, panda, red panda, axolotl and more.
-- **Reacts to the pointer** — walks, runs, taps on left click, stretches on
-  right click, holds on drag, purrs, tumbles and naps when the pointer rests.
+- **Reacts to the pointer** — walks, runs, taps on left click, sits and purrs
+  on middle click, receives a pet (sits and purrs) on double right click,
+  wakes on any click when asleep, stretches on right click, holds on drag,
+  startles at very fast movement, tumbles and naps when the pointer rests.
 - **Reacts to scrolling** — turning the mouse wheel or scrolling with two
-  fingers on the touchpad makes the companion roll. The app reads these events
-  from `/dev/input`; the `.deb` installs a udev rule that gives the active user
+  fingers on the touchpad makes the companion roll. The switch and the wheel
+  sensitivity (1 to 5 steps) are in Settings. The app reads these events from
+  `/dev/input`; the `.deb` installs a udev rule that gives the active user
   access to mice and touchpads only (not keyboards).
-- **Yarn ball toy** — after ten seconds without pointer movement, a small ball
-  rolls near the companion. Moving the pointer stops it.
-- **Optional quiet sounds** — soft tones on click, when the toy appears and
-  when the animal falls asleep (off by default).
+- **Toys** — after ten seconds without pointer movement, a yarn ball, a
+  bouncing ball or soap bubbles appear near the companion. Moving the pointer
+  stops the toy. Toy delay and sleep delay are adjustable in Settings.
+- **Toys on the desktop** — choose **Place a toy…** in the tray menu, then
+  click a spot on the desktop. The toy stays at that spot, the companion walks
+  or runs there to fetch it, plays for a few seconds, then returns to normal.
+  A right click cancels placement.
+- **Time of day** — the companion naps sooner at night, has more energy in the
+  morning, and takes a nap after a long rest without travel in free roam.
+- **Optional quiet sounds** — soft tones on click, toy, purr and sleep, with a
+  volume slider and a test button in Settings (off by default).
 - **Optional hidden system pointer** — hides the mouse arrow while the animal
   is shown, and restores it on pause or close.
 - **Click-through overlay** — transparent background and empty input region.
+- **Two companions** — optional second animal that follows behind the first
+  one, without sitting on top of it. Both companions use the same size, and
+  the gap behind the first one grows with that size so they never overlap.
+  The overlay follows both animals, so the second one is not cut off when it
+  lags after a fast move or a sharp turn.
+- **Roam freely** — the companion lives on its own: it walks, runs and moves in
+  every direction, stops to look around, hops, plays with toys, naps and wakes
+  up. In this mode it ignores mouse clicks, wheel and pointer movement, never
+  walks backward, and turns in place before changing direction. A separate
+  size slider appears below the sound test when "Roam freely" is on. The walk
+  pause, toy delay and sleep delay sliders set how often it walks, plays and
+  naps. **Roam area** limits free roam to the whole screen, a half (left,
+  right, top, bottom) or the center; the **Screen** setting keeps it on one
+  chosen monitor.
+- **Curious mode** — stays closer to the pointer and keeps watching it at
+  rest. Free roam is not changed.
+- **Seasonal accessories** — optional small hat in winter and leaf in autumn
+  (off by default). They follow the head and turn with it during a tumble.
+- **Coat colours** — optional warm, cool, pastel or monochrome colour sets for
+  every animal, in addition to the original colours.
+- **Multi-monitor** — follows the pointer across screens, with a selectable
+  start screen that also bounds free roam.
+- **Hides in fullscreen** — hides during videos, games and presentations.
+- **Presentation mode** — on by default: pauses during meetings and screen
+  sharing (Zoom, Teams, Webex, WeMeet, DingTalk, Skype, Deepin Meeting, OBS and
+  other screen tools, portal sharing dialogs, or matching meeting and sharing
+  window titles), then resumes automatically when it ends.
+- **Tray icon status** — tooltip shows Active, Sleeping, Paused, Placing a toy
+  or Presentation. The tray icon has a light and a dark version and follows
+  the system or chosen theme.
+- **Profiles** — save and apply Desktop, Work and Night profiles. A profile
+  keeps every setting, including the language and the size.
+- **Settings backup** — export and import all settings in a JSON file.
+- **Theme** — follows the Deepin light/dark theme and accent colour, or uses
+  a fixed light or dark theme.
+- **Start at login** switch, with a short notice when it is enabled or
+  disabled, and first-run settings window.
+- **Error log** — simple diagnostic lines for mouse, sound and startup
+  problems in `~/.config/cat-cursor-desktop/error.log`.
 - **Qt 6 settings window** in the Deepin 25 style, with live preview, size,
-  pointer gap, follow speed, sleep, reduce motion and language.
-- **Tray menu** with the same choices, pause, reset and quit.
+  pointer gap, follow speed, behaviour, timing, sound, system options and
+  language (including Auto).
+- **Tray menu** with the same choices, next/previous animal, place a toy,
+  animal, size, gap and speed submenus, pause, reset and quit.
 - **8 languages** — Deutsch, English, Español, Français, 日本語, Português,
   ไทย and 中文.
 - **Deepin `.deb` package** with desktop entry, all hicolor icon sizes
   (16 to 512 px), login autostart and a udev rule for scroll events.
 
-![Settings window with the animal grid and live preview](docs/settings.png)
+![Settings window: Companion tab with the animal grid and live preview](docs/settings.png)
+
+![Settings window: Behaviour tab with switches, delays and sound](docs/settings-behaviour.png)
+
+![Settings window: System tab with second animal, screen, coat colours, profiles and settings file](docs/settings-system.png)
 
 ## Requirements
 
@@ -55,7 +110,7 @@ usual cursor stays visible, and clicks go straight through the animal.
 
 ```sh
 sh packaging/build-deb.sh
-sudo dpkg -i dist/animals-cursor-deepin_1.0.0_amd64.deb
+sudo dpkg -i dist/animals-cursor-deepin_1.1.0_amd64.deb
 ```
 
 The package installs:
@@ -98,9 +153,11 @@ animals-cursor --animal red-panda --size medium --gap normal --speed quick
 
 Options: `--animal NAME`, `--size small|medium|large|extra`,
 `--gap close|normal|wide`, `--speed slow|quick|instant`, `--still`,
-`--no-sleep`, `--no-tray`, `--smoke`, `--settings`, `--version`.
+`--no-sleep`, `--no-tray`, `--smoke`, `--settings`, `--test-sound`,
+`--version`.
 
 Preferences are stored in `~/.config/cat-cursor-desktop/preferences.json`.
+Errors are written to `~/.config/cat-cursor-desktop/error.log`.
 
 ## Build and checks
 

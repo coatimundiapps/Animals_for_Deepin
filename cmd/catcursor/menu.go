@@ -16,6 +16,9 @@ const (
 	reset          = 4
 	quit           = 5
 	settingsWindow = 6
+	nextAnimal     = 7
+	prevAnimal     = 8
+	placeToy       = 9
 	sizeFirst      = 20
 	gapFirst       = 30
 	speedFirst     = 40
@@ -76,8 +79,20 @@ func (a *app) choose(id int) bool {
 	case id == settingsWindow:
 		a.openPanel = true
 		return false
+	case id == nextAnimal:
+		s.Coat = cat.Coat((int(s.Coat) + 1) % cat.Coats)
+	case id == prevAnimal:
+		s.Coat = cat.Coat((int(s.Coat) + cat.Coats - 1) % cat.Coats)
 	case id == toggle:
 		a.paused = !a.paused
+		return false
+	case id == placeToy:
+		a.placingToy = !a.placingToy
+		if a.placingToy {
+			a.statusKey = "placing"
+		} else {
+			a.statusKey = "active"
+		}
 		return false
 	case id == nap:
 		s.NoSleep = !s.NoSleep
@@ -103,6 +118,7 @@ func (a *app) choose(id int) bool {
 func (a *app) commit() {
 	a.follower = cat.Follower{}
 	if err := save(a.settings, a.config); err != nil {
+		logError("preferences: %v", err)
 		fmt.Fprintln(os.Stderr, "Could not save preferences:", err)
 	}
 	if a.refresh != nil {

@@ -78,6 +78,7 @@ func (a *app) launchSettings() {
 	}
 	script := settingsScript()
 	if script == "" {
+		logError("settings: settings/settings_qt.py was not found")
 		fmt.Fprintln(os.Stderr, title+" settings: settings/settings_qt.py was not found")
 		return
 	}
@@ -85,6 +86,7 @@ func (a *app) launchSettings() {
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Start(); err != nil {
+		logError("settings: cannot start python3: %v", err)
 		fmt.Fprintln(os.Stderr, title+" settings:", err)
 		return
 	}
@@ -112,6 +114,7 @@ func (a *app) platformTick(t *tray) {
 				if json.Unmarshal(data, &s) == nil && s.Valid() && s != a.settings {
 					a.settings = s
 					a.follower = cat.Follower{}
+					a.second = cat.Follower{}
 					if a.refresh != nil {
 						a.refresh()
 					}
@@ -119,6 +122,7 @@ func (a *app) platformTick(t *tray) {
 			}
 		}
 	}
+	a.pollSoundTest()
 	a.previewTick()
 }
 

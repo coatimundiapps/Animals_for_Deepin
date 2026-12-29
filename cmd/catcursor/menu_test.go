@@ -45,7 +45,7 @@ func TestMenuSavesPreferences(t *testing.T) {
 func TestMenuListsEveryAnimal(t *testing.T) {
 	english(t)
 	a := app{settings: cat.Defaults(), config: ""}
-	used := map[int]bool{toggle: true, nap: true, still: true, reset: true, quit: true, settingsWindow: true}
+	used := map[int]bool{toggle: true, nap: true, still: true, reset: true, quit: true, settingsWindow: true, nextAnimal: true, prevAnimal: true, placeToy: true}
 	for _, g := range a.groups() {
 		for i := range g.labels {
 			if used[g.base+i] {
@@ -108,14 +108,27 @@ func TestMenuTranslations(t *testing.T) {
 type dummy struct {
 	visible      bool
 	draws, hides int
+	buttons      uint8
+	present      bool
+	pt           image.Point
+	img          *image.RGBA
+	top          image.Point
 }
 
 func (d *dummy) sample() (cat.Sample, bool, error) {
-	return cat.Sample{Pointer: image.Pt(400, 400), Scale: 1}, d.visible, nil
+	pt := d.pt
+	if pt == (image.Point{}) {
+		pt = image.Pt(400, 400)
+	}
+	return cat.Sample{Pointer: pt, Scale: 1, Buttons: d.buttons}, d.visible, nil
 }
-func (d *dummy) paint(*image.RGBA, image.Point, bool) error { d.draws++; return nil }
-func (d *dummy) hide()                                      { d.hides++ }
-func (d *dummy) close()                                     {}
+func (d *dummy) paint(img *image.RGBA, top image.Point, _ bool) error {
+	d.draws++
+	d.img, d.top = img, top
+	return nil
+}
+func (d *dummy) hide()  { d.hides++ }
+func (d *dummy) close() {}
 func TestVisibility(t *testing.T) {
 	a := app{settings: cat.Defaults()}
 	o := &dummy{visible: true}
@@ -138,5 +151,223 @@ func TestVisibility(t *testing.T) {
 	tick()
 	if o.draws != 2 || o.hides != 2 || a.shown {
 		t.Fatalf("unexpected visibility: %+v", o)
+	}
+}
+
+func TestStatusTranslations(t *testing.T) {
+	for _, lang := range cat.Languages {
+		for _, key := range []string{"status_active", "status_sleeping", "status_paused", "status_placing", "status_presenting"} {
+			if T(lang, key) == key {
+				t.Errorf("%s: missing translation for %s", lang, key)
+			}
+		}
+	}
+}
+
+func TestUnchangedSceneDrawsOnlyOnce(t *testing.T) {
+	a := app{settings: cat.Defaults()}
+	a.settings.Still = true
+	o := &dummy{visible: true}
+	now := time.Now()
+	for i := 0; i < 8; i++ {
+		now = now.Add(time.Second / 60)
+		if _, err := a.tick(o, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if o.draws != 1 {
+		t.Fatalf("still companion drew %d frames, want 1", o.draws)
+	}
+}
+
+func TestMenuNextPreviousAnimal(t *testing.T) {
+	english(t)
+	a := app{settings: cat.Defaults(), config: ""}
+	a.choose(nextAnimal)
+	if a.settings.Coat != cat.Coat(1) {
+		t.Fatalf("next animal gave %v", a.settings.Coat)
+	}
+	a.choose(prevAnimal)
+	a.choose(prevAnimal)
+	if int(a.settings.Coat) != cat.Coats-1 {
+		t.Fatalf("previous animal wrapped to %d", a.settings.Coat)
+	}
+}
+
+func TestAllMenuTranslationsComplete(t *testing.T) {
+	en := stringsByLanguage["en"]
+	for _, lang := range cat.Languages {
+		table := stringsByLanguage[lang]
+		if len(table) != len(en) {
+			t.Errorf("%s has %d menu texts, want %d", lang, len(table), len(en))
+		}
+		for key := range en {
+			if got, ok := table[key]; !ok || got == "" {
+				t.Errorf("%s: missing menu text %s", lang, key)
+			}
+		}
+	}
+	for _, lang := range cat.Languages {
+		for i := 0; i < cat.Coats; i++ {
+			if got := AnimalName(lang, cat.Coat(i)); got == "" {
+				t.Errorf("%s: empty name for coat %d", lang, i)
+			}
+		}
+		if len(animalNamesByLanguage[lang]) != 0 && len(animalNamesByLanguage[lang]) != cat.Coats {
+			t.Errorf("%s has %d animal names, want %d", lang, len(animalNamesByLanguage[lang]), cat.Coats)
+		}
+	}
+}
+
+func (d *dummy) presenting() bool { return d.present }
+
+func TestPresentationModePausesAndResumes(t *testing.T) {
+	english(t)
+	a := app{settings: cat.Defaults()}
+	o := &dummy{visible: true}
+	now := time.Now()
+	tick := func() {
+		now = now.Add(time.Second / 60)
+		if _, err := a.tick(o, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tick()
+	if !a.shown || a.statusKey != "active" {
+		t.Fatalf("companion did not start: shown=%v status=%q", a.shown, a.statusKey)
+	}
+	o.present = true
+	tick()
+	if a.shown || o.hides == 0 || a.statusKey != "presenting" {
+		t.Fatalf("meeting did not pause: shown=%v hides=%d status=%q", a.shown, o.hides, a.statusKey)
+	}
+	o.present = false
+	tick()
+	if !a.shown || a.statusKey != "active" {
+		t.Fatalf("companion did not resume after meeting: shown=%v status=%q", a.shown, a.statusKey)
+	}
+	a.settings.PresentMode = false
+	o.present = true
+	hides := o.hides
+	tick()
+	if !a.shown || o.hides != hides {
+		t.Fatal("disabled presentation mode still paused")
+	}
+}
+
+func TestPlaceToyAction(t *testing.T) {
+	english(t)
+	a := app{settings: cat.Defaults(), config: ""}
+	o := &dummy{visible: true}
+	now := time.Now()
+	a.choose(placeToy)
+	if !a.placingToy || a.statusKey != "placing" {
+		t.Fatal("place toy action did not arm placement")
+	}
+	o.buttons = cat.Primary
+	now = now.Add(time.Second / 60)
+	if _, err := a.tick(o, now); err != nil {
+		t.Fatal(err)
+	}
+	if a.placingToy || !a.lastScene.FetchToy || a.lastScene.FetchPos != o.pointer() {
+		t.Fatalf("click did not place toy: placing=%v scene=%+v", a.placingToy, a.lastScene)
+	}
+}
+
+func (d *dummy) pointer() image.Point { return image.Pt(400, 400) }
+
+func TestSecondCompanionSharesSize(t *testing.T) {
+	english(t)
+	a := app{settings: cat.Defaults()}
+	a.settings.Size = 104
+	a.settings.SecondCoat = int(cat.Black)
+	o := &dummy{visible: true}
+	now := time.Now()
+	for i := 0; i < 2; i++ {
+		now = now.Add(time.Second / 60)
+		if _, err := a.tick(o, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if a.lastScene.Height != 104 || a.lastScene2.Height != 104 {
+		t.Fatalf("companion heights: %d and %d, want 104 and 104", a.lastScene.Height, a.lastScene2.Height)
+	}
+	a.settings.FreeRoam = true
+	a.settings.RoamSize = 78
+	a.follower, a.second = cat.Follower{}, cat.Follower{}
+	for i := 0; i < 2; i++ {
+		now = now.Add(time.Second / 60)
+		if _, err := a.tick(o, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if a.lastScene.Height != 78 || a.lastScene2.Height != 78 {
+		t.Fatalf("roam heights: %d and %d, want 78 and 78", a.lastScene.Height, a.lastScene2.Height)
+	}
+}
+
+func TestSecondCompanionNotClipped(t *testing.T) {
+	english(t)
+	a := app{settings: cat.Defaults()}
+	a.settings.Size = 104
+	a.settings.SecondCoat = int(cat.Black)
+	o := &dummy{visible: true}
+	now := time.Now()
+	check := func() {
+		now = now.Add(time.Second / 60)
+		if _, err := a.tick(o, now); err != nil {
+			t.Fatal(err)
+		}
+		if o.img == nil {
+			t.Fatal("nothing painted")
+		}
+		fr1 := a.renderer.Render(a.lastScene.Pose, a.lastScene.Height)
+		fr2 := a.renderer2.Render(a.lastScene2.Pose, a.lastScene2.Height)
+		screen := a.lastScene.Screen
+		r1 := fr1.Image.Rect.Add(fr1.Place(a.lastScene.Origin, screen).Sub(o.top))
+		r2 := fr2.Image.Rect.Add(fr2.Place(a.lastScene2.Origin, screen).Sub(o.top))
+		if !r1.In(o.img.Rect) || !r2.In(o.img.Rect) {
+			t.Fatalf("companion clipped: canvas %v, first %v, second %v", o.img.Rect, r1, r2)
+		}
+	}
+	for i := 0; i < 45; i++ {
+		o.pt = image.Pt(100+i*20, 400)
+		check()
+	}
+	for i := 0; i < 45; i++ {
+		o.pt = image.Pt(1000-i*20, 400)
+		check()
+	}
+	for i := 0; i < 45; i++ {
+		o.pt = image.Pt(400, 100+i*12)
+		check()
+	}
+}
+
+func TestPresentationMatch(t *testing.T) {
+	yes := [][2]string{
+		{"zoom", "Zoom Meeting"},
+		{"Microsoft Teams", "Meeting"},
+		{"google-chrome", "Meet - abc-defg-hij - Google Chrome"},
+		{"firefox", "Screen sharing - Firefox"},
+		{"xdg-desktop-portal", "Share screen"},
+		{"obs", "OBS"},
+		{"deepin-meeting", "Réunion"},
+	}
+	for _, c := range yes {
+		if !presentationMatch(c[0], c[1]) {
+			t.Errorf("not detected: %v", c)
+		}
+	}
+	no := [][2]string{
+		{"catcursor", "Animals cursor for Deepin"},
+		{"firefox", "Le Monde - Firefox"},
+		{"org.gnome.Nautilus", "Home"},
+		{"", ""},
+	}
+	for _, c := range no {
+		if presentationMatch(c[0], c[1]) {
+			t.Errorf("false positive: %v", c)
+		}
 	}
 }
