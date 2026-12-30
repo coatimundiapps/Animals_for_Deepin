@@ -13,6 +13,7 @@ import (
 	"catcursor/internal/cat"
 	"github.com/godbus/dbus/v5"
 	"github.com/jezek/xgb"
+	"github.com/jezek/xgb/screensaver"
 	"github.com/jezek/xgb/shape"
 	"github.com/jezek/xgb/xfixes"
 	"github.com/jezek/xgb/xinerama"
@@ -20,46 +21,66 @@ import (
 )
 
 type xOverlay struct {
-	conn                    *xgb.Conn
-	root, win               x.Window
-	gc                      x.Gcontext
-	pix                     x.Pixmap
-	screens                 []image.Rectangle
-	lastQuery               time.Time
-	fallback                image.Rectangle
-	alpha, mapped, xinerama bool
-	pointerHidden           bool
-	preferredScreen         int
-	atomActive, atomState   x.Atom
-	atomFullscreen          x.Atom
-	atomWindowType          x.Atom
-	atomDesktop, atomDock   x.Atom
-	atomClientList          x.Atom
-	atomWmName              x.Atom
-	lastBlock               time.Time
-	blockedState            bool
-	lastPresent             time.Time
-	presentState            bool
-	toy                     x.Window
-	toyGC                   x.Gcontext
-	toyPix                  x.Pixmap
-	toyPixels               []byte
-	toyMapped               bool
-	toyLastTop              image.Point
-	toyLastW, toyLastH      int
-	depth                   byte
-	maxPayload              int
-	pixels                  []byte
-	lastTop                 image.Point
-	lastSize                int
-	scale                   float64
+	conn                     *xgb.Conn
+	root, win                x.Window
+	gc                       x.Gcontext
+	pix                      x.Pixmap
+	screens                  []image.Rectangle
+	lastQuery                time.Time
+	fallback                 image.Rectangle
+	alpha, mapped, xinerama  bool
+	pointerHidden            bool
+	preferredScreen          int
+	atomActive, atomState    x.Atom
+	atomFullscreen           x.Atom
+	atomWindowType           x.Atom
+	atomDesktop, atomDock    x.Atom
+	atomClientList           x.Atom
+	atomWmName               x.Atom
+	lastBlock                time.Time
+	blockedState             bool
+	lastPresent              time.Time
+	presentState             bool
+	toy                      x.Window
+	toyGC                    x.Gcontext
+	toyPix                   x.Pixmap
+	toyPixels                []byte
+	toyMapped                bool
+	toyLastTop               image.Point
+	toyLastW, toyLastH       int
+	marker                   x.Window
+	markerGC                 x.Gcontext
+	markerPix                x.Pixmap
+	markerPixels             []byte
+	markerMapped             bool
+	markerLastTop            image.Point
+	markerLastW, markerLastH int
+	shortcutText             string
+	shortcutKey              x.Keycode
+	shortcutMasks            []uint16
+	shortcutGrab             bool
+	shortcutHit              bool
+	shortcutAt               time.Time
+	ssInit, ssOK             bool
+	haveIdle                 bool
+	lastIdle                 uint32
+	lastIdleAt               time.Time
+	lastPtr                  image.Point
+	lastButtons              uint8
+	typingUntil              time.Time
+	depth                    byte
+	maxPayload               int
+	pixels                   []byte
+	lastTop                  image.Point
+	lastSize                 int
+	scale                    float64
 }
 
 func alert(string) {} // on Linux the error is printed to the launching terminal
 
 func (a *app) run() error {
-	if os.Getenv("DISPLAY") == "" {
-		err := fmt.Errorf("Animals cursor for Deepin needs a graphical X11 session with DISPLAY set")
+	if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
+		err := fmt.Errorf("Animals cursor for Deepin needs a graphical session: X11 with DISPLAY, or Wayland with WAYLAND_DISPLAY")
 		logError("display: %v", err)
 		return err
 	}
@@ -74,7 +95,29 @@ func (a *app) run() error {
 }
 
 func (a *app) open() (overlay, error) {
-	c, err := xgb.NewConn()
+	mode := strings.ToLower(strings.TrimSpace(a.backend))
+	waylandWanted := mode == "wayland" || (mode == "" || mode == "auto") && os.Getenv("WAYLAND_DISPLAY") != ""
+	if waylandWanted {
+		w, err := openWaylandOverlay()
+		if err == nil {
+			return w, nil
+		}
+		logError("wayland overlay: %v", err)
+		if mode == "wayland" || os.Getenv("DISPLAY") == "" {
+			return nil, err
+		}
+		logError("backend: falling back to X11")
+	}
+	if mode == "wayland" {
+		return nil, fmt.Errorf("the Wayland backend was requested but WAYLAND_DISPLAY is not set")
+	}
+	if os.Getenv("DISPLAY") == "" {
+		if mode == "x11" {
+			return nil, fmt.Errorf("the X11 backend needs DISPLAY set")
+		}
+		return nil, fmt.Errorf("X11 backend needs DISPLAY set (Wayland was not available)")
+	}
+	c, err := newX11Conn()
 	if err != nil {
 		err = fmt.Errorf("open X display: %w", err)
 		logError("overlay: %v", err)
@@ -216,6 +259,24 @@ func (w *xOverlay) init() error {
 	if err = x.CreateGCChecked(c, w.toyGC, x.Drawable(w.toy), 0, nil).Check(); err != nil {
 		return err
 	}
+	// A third small click-through window shows the pointer marker.
+	if w.marker, err = x.NewWindowId(c); err != nil {
+		return err
+	}
+	err = x.CreateWindowChecked(c, w.depth, w.marker, w.root, 0, 0, 1, 1, 0, x.WindowClassInputOutput, visual, mask, []uint32{0, 0, 1, uint32(cmap)}).Check()
+	if err != nil {
+		return err
+	}
+	if err = shape.RectanglesChecked(c, shape.SoSet, shape.SkInput, 0, w.marker, 0, 0, nil).Check(); err != nil {
+		return err
+	}
+	x.ChangeProperty(c, x.PropModeReplace, w.marker, x.AtomWmName, x.AtomString, 8, uint32(len(title+" marker")), []byte(title+" marker"))
+	if w.markerGC, err = x.NewGcontextId(c); err != nil {
+		return err
+	}
+	if err = x.CreateGCChecked(c, w.markerGC, x.Drawable(w.marker), 0, nil).Check(); err != nil {
+		return err
+	}
 	if scale, err := strconv.ParseFloat(os.Getenv("GDK_SCALE"), 64); err == nil && scale >= 1 && scale <= 4 {
 		w.scale = scale
 	}
@@ -263,8 +324,20 @@ func (w *xOverlay) sample() (cat.Sample, bool, error) {
 		if event == nil {
 			break
 		}
-		if _, lost := event.(x.SelectionClearEvent); lost {
+		switch ev := event.(type) {
+		case x.SelectionClearEvent:
 			return cat.Sample{}, false, end
+		case x.KeyPressEvent:
+			if w.shortcutGrab && ev.Detail == w.shortcutKey {
+				now := time.Now()
+				if now.Sub(w.shortcutAt) > 250*time.Millisecond {
+					w.shortcutHit = true
+				}
+				w.shortcutAt = now
+			}
+		case x.MappingNotifyEvent:
+			// Force the shortcut to be mapped again on the next tick.
+			w.shortcutText = "\x00"
 		}
 	}
 	if time.Since(w.lastQuery) > 2*time.Second {
@@ -297,7 +370,170 @@ func (w *xOverlay) sample() (cat.Sample, bool, error) {
 	if p.Mask&x.ButtonMask2 != 0 {
 		m.Buttons |= cat.Middle
 	}
+	w.updateTyping(m.Pointer, m.Buttons)
 	return m, p.SameScreen, nil
+}
+
+// updateTyping notices keyboard activity without reading keys. The X
+// screensaver idle counter resets for mouse or keyboard input; a reset while
+// the pointer and buttons stay still therefore means typing.
+func (w *xOverlay) updateTyping(pointer image.Point, buttons uint8) {
+	now := time.Now()
+	if !w.ssInit {
+		w.ssInit = true
+		w.ssOK = screensaver.Init(w.conn) == nil
+		if !w.ssOK {
+			logError("typing: X screensaver extension unavailable; hide while typing is off")
+		}
+	}
+	if w.ssOK && now.Sub(w.lastIdleAt) >= 60*time.Millisecond {
+		w.lastIdleAt = now
+		if info, err := screensaver.QueryInfo(w.conn, x.Drawable(w.root)).Reply(); err == nil && info != nil {
+			idle := info.MsSinceUserInput
+			if w.haveIdle && w.lastIdle > idle+150 && pointer == w.lastPtr && buttons == w.lastButtons {
+				w.typingUntil = now.Add(1200 * time.Millisecond)
+			}
+			w.lastIdle, w.haveIdle = idle, true
+		}
+	}
+	w.lastPtr, w.lastButtons = pointer, buttons
+}
+
+func (w *xOverlay) typing() bool { return time.Now().Before(w.typingUntil) }
+
+// setShortcut registers or clears the global show/hide key on the root window.
+func (w *xOverlay) setShortcut(text string) {
+	if text == w.shortcutText {
+		return
+	}
+	w.ungrabShortcut()
+	w.shortcutText = text
+	w.shortcutKey = 0
+	w.shortcutGrab = false
+	if text == "" || text == "\x00" {
+		return
+	}
+	sc, ok := cat.ParseShortcut(text)
+	if !ok {
+		logError("shortcut: unsupported shortcut %q", text)
+		return
+	}
+	kc, ok := w.keycode(sc)
+	if !ok {
+		logError("shortcut: no keycode for %q", text)
+		return
+	}
+	base := uint16(0)
+	if sc.Ctrl {
+		base |= x.ModMaskControl
+	}
+	if sc.Alt {
+		base |= x.ModMask1
+	}
+	if sc.Shift {
+		base |= x.ModMaskShift
+	}
+	if sc.Meta {
+		base |= x.ModMask4
+	}
+	// Grab every Caps Lock and Num Lock combination so the shortcut still
+	// works when either lock is on.
+	extras := []uint16{0, x.ModMaskLock, x.ModMask2, x.ModMaskLock | x.ModMask2}
+	for _, extra := range extras {
+		mods := base | extra
+		if err := x.GrabKeyChecked(w.conn, false, w.root, mods, kc, x.GrabModeAsync, x.GrabModeAsync).Check(); err != nil {
+			logError("shortcut: cannot grab %q: %v", text, err)
+			w.ungrabShortcut()
+			return
+		}
+		w.shortcutMasks = append(w.shortcutMasks, mods)
+	}
+	w.shortcutKey = kc
+	w.shortcutGrab = true
+}
+
+func (w *xOverlay) ungrabShortcut() {
+	if len(w.shortcutMasks) > 0 && w.shortcutKey != 0 {
+		for _, mods := range w.shortcutMasks {
+			x.UngrabKey(w.conn, w.shortcutKey, w.root, mods)
+		}
+	}
+	w.shortcutMasks = nil
+	w.shortcutGrab = false
+}
+
+func (w *xOverlay) takeShortcut() bool {
+	hit := w.shortcutHit
+	w.shortcutHit = false
+	return hit
+}
+
+func (w *xOverlay) keycode(sc cat.Shortcut) (x.Keycode, bool) {
+	var sym x.Keysym
+	switch sc.Key {
+	case "SPACE":
+		sym = 0x20
+	case "TAB":
+		sym = 0xff09
+	case "RETURN":
+		sym = 0xff0d
+	case "ESC":
+		sym = 0xff1b
+	case "BACKSPACE":
+		sym = 0xff08
+	case "DELETE":
+		sym = 0xffff
+	case "HOME":
+		sym = 0xff50
+	case "END":
+		sym = 0xff57
+	case "PAGEUP":
+		sym = 0xff55
+	case "PAGEDOWN":
+		sym = 0xff56
+	case "UP":
+		sym = 0xff52
+	case "DOWN":
+		sym = 0xff54
+	case "LEFT":
+		sym = 0xff51
+	case "RIGHT":
+		sym = 0xff53
+	case "INSERT":
+		sym = 0xff63
+	default:
+		if len(sc.Key) == 1 {
+			c := sc.Key[0]
+			if c >= 'A' && c <= 'Z' {
+				c += 'a' - 'A'
+			}
+			sym = x.Keysym(c)
+		} else if len(sc.Key) >= 2 && sc.Key[0] == 'F' {
+			n := 0
+			for _, r := range sc.Key[1:] {
+				n = n*10 + int(r-'0')
+			}
+			if n >= 1 && n <= 24 {
+				sym = x.Keysym(0xffbe + n - 1)
+			}
+		}
+	}
+	if sym == 0 {
+		return 0, false
+	}
+	setup := x.Setup(w.conn)
+	count := int(setup.MaxKeycode-setup.MinKeycode) + 1
+	km, err := x.GetKeyboardMapping(w.conn, setup.MinKeycode, byte(count)).Reply()
+	if err != nil || km == nil || km.KeysymsPerKeycode == 0 {
+		return 0, false
+	}
+	per := int(km.KeysymsPerKeycode)
+	for i, s := range km.Keysyms {
+		if s == sym {
+			return x.Keycode(int(setup.MinKeycode) + i/per), true
+		}
+	}
+	return 0, false
 }
 
 // setPreferredScreen selects the screen used for the starting position.
@@ -592,10 +828,69 @@ func (w *xOverlay) hideToy() {
 	}
 }
 
+// showMarker paints the pointer marker in its own click-through window, above
+// the companion so the exact click point stays visible.
+func (w *xOverlay) showMarker(img *image.RGBA, top image.Point) {
+	c := w.conn
+	n, m := img.Rect.Dx(), img.Rect.Dy()
+	resized := len(w.markerPixels) != len(img.Pix) || w.markerLastW != n || w.markerLastH != m
+	if resized {
+		if w.markerPix != 0 {
+			x.FreePixmap(c, w.markerPix)
+		}
+		pix, err := x.NewPixmapId(c)
+		if err != nil {
+			return
+		}
+		if err = x.CreatePixmapChecked(c, w.depth, pix, x.Drawable(w.marker), uint16(n), uint16(m)).Check(); err != nil {
+			return
+		}
+		w.markerPix = pix
+		w.markerPixels = make([]byte, len(img.Pix))
+	}
+	bgra(w.markerPixels, img.Pix)
+	rows := w.maxPayload / img.Stride
+	if rows < 1 {
+		return
+	}
+	for y := 0; y < m; y += rows {
+		h := min(rows, m-y)
+		x.PutImage(c, x.ImageFormatZPixmap, x.Drawable(w.markerPix), w.markerGC, uint16(n), uint16(h), 0, int16(y), 0, w.depth, w.markerPixels[y*img.Stride:(y+h)*img.Stride])
+	}
+	if !w.alpha {
+		shape.Rectangles(c, shape.SoSet, shape.SkBounding, 0, w.marker, 0, 0, silhouette(img))
+	}
+	if resized {
+		x.ChangeWindowAttributes(c, w.marker, x.CwBackPixmap, []uint32{uint32(w.markerPix)})
+	}
+	if !w.markerMapped || top != w.markerLastTop || n != w.markerLastW || m != w.markerLastH {
+		x.ConfigureWindow(c, w.marker, x.ConfigWindowX|x.ConfigWindowY|x.ConfigWindowWidth|x.ConfigWindowHeight|x.ConfigWindowStackMode,
+			[]uint32{uint32(top.X), uint32(top.Y), uint32(n), uint32(m), x.StackModeAbove})
+		w.markerLastTop, w.markerLastW, w.markerLastH = top, n, m
+	} else if w.markerMapped {
+		// Keep the marker above the main overlay after the companion moves.
+		x.ConfigureWindow(c, w.marker, x.ConfigWindowStackMode, []uint32{uint32(x.StackModeAbove)})
+	}
+	if !w.markerMapped {
+		x.MapWindow(c, w.marker)
+		w.markerMapped = true
+	}
+	x.ClearArea(c, false, w.marker, 0, 0, 0, 0)
+}
+
+func (w *xOverlay) hideMarker() {
+	if w.markerMapped {
+		x.UnmapWindow(w.conn, w.marker)
+		w.markerMapped = false
+	}
+}
+
 func (w *xOverlay) close() {
 	if w.pointerHidden {
 		w.setPointerHidden(false)
 	}
+	w.ungrabShortcut()
 	w.hideToy()
+	w.hideMarker()
 	w.conn.Close()
 }

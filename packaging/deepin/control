@@ -8,10 +8,11 @@ Recommends: dde-qt6integration
 Maintainer: David <david@localhost>
 Homepage: https://github.com/coatimundiapps/Animals_for_Deepin
 Description: Animals cursor for Deepin
- A click-through companion that follows your pointer on X11. The Coati and
- the Deepin raccoon are the first choices, with 32 other animals. The
- settings window follows the Deepin 25 style, and the live preview is drawn
- by the application itself.
+ A click-through companion that follows your pointer on X11 and, as a
+ prototype, on Wayland/Treeland. The Coati and the Deepin raccoon are the
+ first choices, with 32 other animals. It includes a pointer marker, a global
+ pause shortcut and a discreet typing mode. The settings window follows the
+ Deepin 25 style, and the live preview is drawn by the application itself.
  .
  Based on Cat Cursor by danielc852 (https://github.com/danielc852/cat-cursor)
  and adapted for Deepin. The package adds a login autostart entry.

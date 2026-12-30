@@ -16,8 +16,23 @@ type Frame struct {
 	Ink    image.Rectangle
 }
 
+// frameCacheBudget caps cached pixels per Renderer (24 MiB). Cached frames
+// are cropped to their drawn area, so a complete 36-frame Idle or Sleep cycle
+// fits for the normal sizes even at 200% scale. A cycle that cannot fit is
+// skipped, and stale frames are dropped instead of freezing a partial cache.
+const frameCacheBudget = 24 << 20
+const frameCacheCycle = 36
+
+type frameKey struct {
+	pose   Pose
+	height int
+}
+
 type Renderer struct {
 	frame                       Frame
+	cache                       map[frameKey]Frame
+	cacheBytes                  int
+	cacheSkip                   map[int]bool
 	samples, width              int
 	k, cx, cy                   float64
 	depth                       []float32
@@ -35,6 +50,91 @@ type Renderer struct {
 }
 
 func (r *Renderer) Render(p Pose, height int) Frame {
+	// Idle and sleep cycles reuse 36 quantized frames. Cache those frames so
+	// a resting companion costs almost no CPU after its first animation cycle.
+	if p.Action != Idle && p.Action != Sleep {
+		return r.render(p, height)
+	}
+	key := frameKey{pose: p, height: height}
+	if r.cache == nil {
+		r.cache = map[frameKey]Frame{}
+		r.cacheSkip = map[int]bool{}
+	}
+	if r.cacheSkip[height] {
+		return r.render(p, height)
+	}
+	if f, ok := r.cache[key]; ok {
+		return f
+	}
+	f := cropFrame(r.render(p, height))
+	n := f.Image.Rect.Dx() * f.Image.Rect.Dy() * 4
+	if n*frameCacheCycle > frameCacheBudget {
+		// A full cycle cannot fit: keep no partial cache for this height.
+		r.cache = map[frameKey]Frame{}
+		r.cacheBytes = 0
+		r.cacheSkip[height] = true
+		return f
+	}
+	if r.cacheBytes+n > frameCacheBudget {
+		// Drop stale frames instead of freezing a partial cache. The next
+		// cycle of the current action is then cached completely.
+		r.cache = map[frameKey]Frame{}
+		r.cacheBytes = 0
+	}
+	img := image.NewRGBA(f.Image.Rect)
+	copy(img.Pix, f.Image.Pix)
+	f.Image = img
+	r.cache[key] = f
+	r.cacheBytes += n
+	return f
+}
+
+// cropFrame trims the transparent border around a rendered frame. The image
+// keeps the bounding box of all drawn pixels (including the soft shadow) plus
+// a 2 px margin; Origin and Ink are shifted so Place, the panels and both
+// overlays draw the pixels at the same position as before.
+func cropFrame(f Frame) Frame {
+	if f.Image == nil || f.Image.Rect.Empty() {
+		return f
+	}
+	alpha := image.Rectangle{}
+	for y := f.Image.Rect.Min.Y; y < f.Image.Rect.Max.Y; y++ {
+		row := f.Image.Pix[(y-f.Image.Rect.Min.Y)*f.Image.Stride:]
+		first, last := -1, -1
+		for x := 0; x < f.Image.Rect.Dx(); x++ {
+			if row[x*4+3] != 0 {
+				if first < 0 {
+					first = x
+				}
+				last = x
+			}
+		}
+		if first >= 0 {
+			left := f.Image.Rect.Min.X + first
+			right := f.Image.Rect.Min.X + last + 1
+			alpha = alpha.Union(image.Rect(left, y, right, y+1))
+		}
+	}
+	crop := f.Ink.Union(alpha).Inset(-2).Intersect(f.Image.Rect)
+	if crop.Empty() || crop == f.Image.Rect {
+		return f
+	}
+	img := image.NewRGBA(image.Rect(0, 0, crop.Dx(), crop.Dy()))
+	for y := 0; y < crop.Dy(); y++ {
+		src := f.Image.Pix[(crop.Min.Y-f.Image.Rect.Min.Y+y)*f.Image.Stride+(crop.Min.X-f.Image.Rect.Min.X)*4:]
+		dst := img.Pix[y*img.Stride:]
+		copy(dst[:crop.Dx()*4], src[:crop.Dx()*4])
+	}
+	shift := crop.Min.Sub(f.Image.Rect.Min)
+	if !f.Ink.Empty() {
+		f.Ink = f.Ink.Sub(shift)
+	}
+	f.Origin = f.Origin.Sub(shift)
+	f.Image = img
+	return f
+}
+
+func (r *Renderer) render(p Pose, height int) Frame {
 	if i := p.Coat.ZooIndex(); i >= 0 {
 		pose := zoo.Pose{Action: zoo.Action(p.Action), Phase: p.Phase, Heading: p.Heading, Accessory: p.Accessory, Palette: p.Palette}
 		return Frame(r.animals.Render(i, pose, height))

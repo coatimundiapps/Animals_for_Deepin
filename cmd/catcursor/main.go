@@ -20,7 +20,7 @@ import (
 )
 
 const title = "Animals cursor for Deepin"
-const version = "1.1.0"
+const version = "1.2.0"
 
 type overlay interface {
 	sample() (cat.Sample, bool, error)
@@ -61,6 +61,23 @@ type toySurface interface {
 	hideToy()
 }
 
+// markSurface draws the small pointer marker in its own click-through window.
+type markSurface interface {
+	showMarker(*image.RGBA, image.Point)
+	hideMarker()
+}
+
+// shortcutSurface registers the global show/hide shortcut and reports presses.
+type shortcutSurface interface {
+	setShortcut(string)
+	takeShortcut() bool
+}
+
+// typingDetector reports keyboard activity while the pointer stays still.
+type typingDetector interface {
+	typing() bool
+}
+
 type app struct {
 	settings              cat.Settings
 	config                string
@@ -89,6 +106,10 @@ type app struct {
 	placingToy            bool
 	scrollCh              <-chan int
 	scrollPending         int
+	markerShown           bool
+	markerKey             string
+	markerImg             *image.RGBA
+	backend               string
 }
 
 func preferences() (cat.Settings, string) {
@@ -137,6 +158,7 @@ func main() {
 	flag.BoolVar(&a.smoke, "smoke", false, "run briefly and exit without saving changes")
 	flag.BoolVar(&a.noTray, "no-tray", false, "run from a Linux terminal without a tray icon")
 	flag.BoolVar(&a.openPanel, "settings", false, "open the settings window at launch")
+	flag.StringVar(&a.backend, "backend", "", "display backend: auto, x11 or wayland")
 	showVersion := flag.Bool("version", false, "show the version and exit")
 	animal := flag.String("animal", "", "black, orange, dog, fox or any other animal in the settings, such as red-panda")
 	flag.StringVar(animal, "coat", "", "same as --animal")
@@ -150,6 +172,11 @@ func main() {
 	if *showVersion {
 		fmt.Println(title, version)
 		return
+	}
+	a.backend = strings.ToLower(strings.TrimSpace(a.backend))
+	if a.backend != "" && a.backend != "auto" && a.backend != "x11" && a.backend != "wayland" {
+		fmt.Fprintln(os.Stderr, "Invalid --backend. Choose auto, x11 or wayland.")
+		os.Exit(2)
 	}
 	if *testSound {
 		testSounds(s.Volume)
@@ -248,6 +275,16 @@ func (a *app) tick(o overlay, now time.Time) (time.Duration, error) {
 	if sa, ok := o.(screenAware); ok {
 		sa.setPreferredScreen(a.settings.Screen)
 	}
+	if sc, ok := o.(shortcutSurface); ok {
+		shortcut := ""
+		if a.settings.ShortcutEnabled {
+			shortcut = a.settings.Shortcut
+		}
+		sc.setShortcut(shortcut)
+		if sc.takeShortcut() {
+			a.paused = !a.paused
+		}
+	}
 	hiddenByFullscreen := false
 	if a.settings.HideFullscreen {
 		if b, ok := o.(blocker); ok {
@@ -264,7 +301,14 @@ func (a *app) tick(o overlay, now time.Time) (time.Duration, error) {
 	if err != nil {
 		return 0, err
 	}
-	if !visible || a.paused || hiddenByFullscreen || hiddenByPresentation {
+	hiddenByTyping := false
+	if a.settings.HideTyping {
+		if tr, ok := o.(typingDetector); ok {
+			hiddenByTyping = tr.typing()
+		}
+	}
+	onlyTyping := hiddenByTyping && visible && !a.paused && !hiddenByFullscreen && !hiddenByPresentation
+	if !visible || a.paused || hiddenByFullscreen || hiddenByPresentation || hiddenByTyping {
 		if h, ok := o.(pointerHider); ok {
 			h.setPointerHidden(false)
 		}
@@ -275,19 +319,34 @@ func (a *app) tick(o overlay, now time.Time) (time.Duration, error) {
 		if t, ok := o.(toySurface); ok {
 			t.hideToy()
 		}
+		if m, ok := o.(markSurface); ok && a.markerShown {
+			m.hideMarker()
+		}
+		a.markerShown = false
 		a.toyShown = false
-		a.follower = cat.Follower{}
-		a.second = cat.Follower{}
 		a.prevButtons = 0
 		a.toyOn, a.lastToy = false, false
 		a.placingToy = false
+		if onlyTyping {
+			// Typing hides the companion briefly without restarting its
+			// position or its current animation.
+			a.last = now
+			a.statusKey = "discreet"
+			a.takeScroll()
+			if a.editor.Visible {
+				return 40 * time.Millisecond, nil
+			}
+			return 120 * time.Millisecond, nil
+		}
+		a.follower = cat.Follower{}
+		a.second = cat.Follower{}
 		a.statusKey = "paused"
 		if hiddenByPresentation {
 			a.statusKey = "presenting"
 		}
 		a.takeScroll() // discard wheel events while hidden
 		if a.editor.Visible {
-			return time.Second / 60, nil
+			return 40 * time.Millisecond, nil
 		}
 		return 180 * time.Millisecond, nil
 	}
@@ -434,11 +493,64 @@ func (a *app) tick(o overlay, now time.Time) (time.Duration, error) {
 			a.toyShown = false
 		}
 	}
+	a.updateMarker(o, sample)
 	if sc.Pose.Action == cat.Sleep {
-		return 42 * time.Millisecond, nil
+		// Sleep is quantized to 36 frames at 0.32 cycles/s, one frame every
+		// 86.8 ms. Tick at that rhythm instead of drawing no-op samples.
+		return 86 * time.Millisecond, nil
 	}
 	if sc.Pose.Action == cat.Idle {
-		return 22 * time.Millisecond, nil
+		return 33 * time.Millisecond, nil
 	}
 	return time.Second / 60, nil
+}
+
+// updateMarker draws the pointer marker at the exact pointer position. In
+// auto mode it appears only while the system pointer is hidden.
+func (a *app) updateMarker(o overlay, sample cat.Sample) {
+	kind := a.settings.PointerMark
+	if kind == "" {
+		if a.settings.HidePointer {
+			kind = "dot"
+		}
+	}
+	if kind == "off" {
+		kind = ""
+	}
+	ms, ok := o.(markSurface)
+	if !ok || kind == "" {
+		if ms != nil && a.markerShown {
+			ms.hideMarker()
+		}
+		a.markerShown = false
+		return
+	}
+	scale := sample.Scale
+	if scale < 1 {
+		scale = 1
+	}
+	if scale > 4 {
+		scale = 4
+	}
+	size := min(32, max(6, int(math.Round(float64(a.settings.PointerMarkSize)*scale))))
+	key := fmt.Sprintf("%s|%d|%s", kind, size, a.settings.PointerMarkColor)
+	if a.markerKey != key || a.markerImg == nil {
+		a.markerImg = cat.MarkerImage(kind, size, a.settings.PointerMarkColor)
+		a.markerKey = key
+	}
+	if a.markerImg == nil {
+		if a.markerShown {
+			ms.hideMarker()
+		}
+		a.markerShown = false
+		return
+	}
+	n := a.markerImg.Rect.Dx()
+	top := image.Pt(sample.Pointer.X-n/2, sample.Pointer.Y-n/2)
+	if !sample.Screen.Empty() {
+		top.X = max(sample.Screen.Min.X, min(top.X, sample.Screen.Max.X-n))
+		top.Y = max(sample.Screen.Min.Y, min(top.Y, sample.Screen.Max.Y-n))
+	}
+	ms.showMarker(a.markerImg, top)
+	a.markerShown = true
 }

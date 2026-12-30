@@ -2,7 +2,7 @@ Animals cursor for Deepin (Linux)
 
 Deepin 25 / Debian package
 
-Install dist/animals-cursor-deepin_1.1.0_amd64.deb with sudo apt install.
+Install dist/animals-cursor-deepin_1.2.0_amd64.deb with sudo apt install.
 The launcher entry "Animals cursor for Deepin" opens the settings window.
 The package starts the companion at login for every user
 (/etc/xdg/autostart/animals-cursor.desktop).
@@ -10,7 +10,7 @@ Run animals-cursor --settings from a terminal to use it without the menu.
 Based on Cat Cursor (https://github.com/danielc852/cat-cursor), adapted for Deepin.
 Source code: https://github.com/coatimundiapps/Animals_for_Deepin
 
-X11  |  Desktop companion
+X11 / Wayland  |  Desktop companion
 
 Run animals-cursor --settings from a terminal, or use the launcher entry.
 Use the tray icon for settings, pause and quit. With no StatusNotifier tray,
@@ -27,15 +27,25 @@ Scroll reaction and /dev/input
 The package installs /usr/lib/udev/rules.d/70-animals-cursor-input.rules.
 It gives the active local user (TAG+="uaccess") read access to mouse and
 touchpad event devices only, so the app can read wheel and two-finger
-scroll events even when its overlay window has no focus. Keyboards are not
-included. From a source run, copy the same file to /etc/udev/rules.d/ and
-reload udev rules (udevadm control --reload-rules, then udevadm trigger
---subsystem-match=input, as root). Without this access the companion works
-normally and only the scroll reaction is off.
+scroll events even when its overlay window has no focus, and follow the
+pointer on Wayland when XWayland is frozen over native Treeland surfaces.
+Keyboards are not included. From a source run, copy the same file to
+/etc/udev/rules.d/ and reload udev rules (udevadm control --reload-rules,
+then udevadm trigger --subsystem-match=input, as root). Without this access
+the scroll reaction is off and the Wayland pointer can stay frozen.
 
-X11 only
-Animals cursor for Deepin runs on an X11 session. A Wayland session is not
-supported.
+X11 and Wayland
+On X11 the application has the full feature set (hide system pointer, marker,
+global shortcut, discreet typing, fullscreen and presentation detection).
+On Wayland it runs a prototype on Treeland with wlr-layer-shell overlays and
+falls back to X11 when DISPLAY is available. Wayland limits: the system pointer
+cannot be hidden globally, fullscreen/presentation detection is not available,
+the overlay uses one output, typing detection needs the XWayland pointer source,
+the pointer uses a relative /dev/input reader when XWayland is frozen, and the
+global shortcut needs Deepin's Keybinding1 service or the XDG GlobalShortcuts
+portal. On Deepin 27 / Treeland 0.12, XWayland is reached through its abstract
+socket with the XAUTHORITY cookie. Use --backend auto|x11|wayland to choose the
+backend.
 
 Optional Xcursor themes  |  Animated pointer
 

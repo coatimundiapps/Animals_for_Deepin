@@ -98,7 +98,7 @@ var stringsByLanguage = map[string]map[string]string{
 		"status_active":   "Active",
 		"status_sleeping": "Sleeping",
 		"status_paused":   "Paused",
-		"place_toy":       "Place a toy…", "place_toy_tip": "Click on the desktop to place a toy there", "status_placing": "Placing a toy — click on the desktop", "status_presenting": "Paused for a presentation",
+		"place_toy":       "Place a toy…", "place_toy_tip": "Click on the desktop to place a toy there", "status_placing": "Placing a toy — click on the desktop", "status_presenting": "Paused for a presentation", "status_discreet": "Discreet (typing)",
 	},
 	"de": {
 		"settings":        "Einstellungen…",
@@ -130,7 +130,7 @@ var stringsByLanguage = map[string]map[string]string{
 		"status_active":   "Aktiv",
 		"status_sleeping": "Schläft",
 		"status_paused":   "Pausiert",
-		"place_toy":       "Spielzeug platzieren…", "place_toy_tip": "Klicke auf den Desktop, um dort ein Spielzeug abzulegen", "status_placing": "Spielzeug platzieren — auf den Desktop klicken", "status_presenting": "Während einer Präsentation pausiert",
+		"place_toy":       "Spielzeug platzieren…", "place_toy_tip": "Klicke auf den Desktop, um dort ein Spielzeug abzulegen", "status_placing": "Spielzeug platzieren — auf den Desktop klicken", "status_presenting": "Während einer Präsentation pausiert", "status_discreet": "Unauffällig (Tippen)",
 	},
 	"es": {
 		"settings":        "Configuración…",
@@ -162,7 +162,7 @@ var stringsByLanguage = map[string]map[string]string{
 		"status_active":   "Activo",
 		"status_sleeping": "Durmiendo",
 		"status_paused":   "En pausa",
-		"place_toy":       "Colocar un juguete…", "place_toy_tip": "Haz clic en el escritorio para colocar un juguete allí", "status_placing": "Colocando un juguete: haz clic en el escritorio", "status_presenting": "En pausa durante una presentación",
+		"place_toy":       "Colocar un juguete…", "place_toy_tip": "Haz clic en el escritorio para colocar un juguete allí", "status_placing": "Colocando un juguete: haz clic en el escritorio", "status_presenting": "En pausa durante una presentación", "status_discreet": "Discreto (escribiendo)",
 	},
 	"fr": {
 		"settings":        "Réglages…",
@@ -194,7 +194,7 @@ var stringsByLanguage = map[string]map[string]string{
 		"status_active":   "Actif",
 		"status_sleeping": "En train de dormir",
 		"status_paused":   "En pause",
-		"place_toy":       "Poser un jouet…", "place_toy_tip": "Cliquez sur le bureau pour y poser un jouet", "status_placing": "Pose du jouet — cliquez sur le bureau", "status_presenting": "En pause pendant une présentation",
+		"place_toy":       "Poser un jouet…", "place_toy_tip": "Cliquez sur le bureau pour y poser un jouet", "status_placing": "Pose du jouet — cliquez sur le bureau", "status_presenting": "En pause pendant une présentation", "status_discreet": "Discret (saisie)",
 	},
 	"ja": {
 		"settings":        "設定…",
@@ -226,7 +226,7 @@ var stringsByLanguage = map[string]map[string]string{
 		"status_active":   "アクティブ",
 		"status_sleeping": "おやすみ中",
 		"status_paused":   "一時停止中",
-		"place_toy":       "おもちゃを置く…", "place_toy_tip": "デスクトップをクリックして、その場所におもちゃを置きます", "status_placing": "おもちゃを配置中 — デスクトップをクリック", "status_presenting": "プレゼンテーション中は一時停止",
+		"place_toy":       "おもちゃを置く…", "place_toy_tip": "デスクトップをクリックして、その場所におもちゃを置きます", "status_placing": "おもちゃを配置中 — デスクトップをクリック", "status_presenting": "プレゼンテーション中は一時停止", "status_discreet": "控えめ（入力中）",
 	},
 	"pt": {
 		"settings":        "Configurações…",
@@ -258,7 +258,7 @@ var stringsByLanguage = map[string]map[string]string{
 		"status_active":   "Ativo",
 		"status_sleeping": "A dormir",
 		"status_paused":   "Em pausa",
-		"place_toy":       "Colocar um brinquedo…", "place_toy_tip": "Clique na área de trabalho para colocar um brinquedo ali", "status_placing": "Colocando um brinquedo — clique na área de trabalho", "status_presenting": "Em pausa durante uma apresentação",
+		"place_toy":       "Colocar um brinquedo…", "place_toy_tip": "Clique na área de trabalho para colocar um brinquedo ali", "status_placing": "Colocando um brinquedo — clique na área de trabalho", "status_presenting": "Em pausa durante uma apresentação", "status_discreet": "Discreto (digitando)",
 	},
 	"th": {
 		"settings":        "การตั้งค่า…",
@@ -290,7 +290,7 @@ var stringsByLanguage = map[string]map[string]string{
 		"status_active":   "ทำงาน",
 		"status_sleeping": "หลับ",
 		"status_paused":   "หยุดชั่วคราว",
-		"place_toy":       "วางของเล่น…", "place_toy_tip": "คลิกบนเดสก์ท็อปเพื่อวางของเล่นไว้ที่นั่น", "status_placing": "กำลังวางของเล่น — คลิกบนเดสก์ท็อป", "status_presenting": "หยุดชั่วคราวระหว่างการนำเสนอ",
+		"place_toy":       "วางของเล่น…", "place_toy_tip": "คลิกบนเดสก์ท็อปเพื่อวางของเล่นไว้ที่นั่น", "status_placing": "กำลังวางของเล่น — คลิกบนเดสก์ท็อป", "status_presenting": "หยุดชั่วคราวระหว่างการนำเสนอ", "status_discreet": "เงียบ (กำลังพิมพ์)",
 	},
 	"zh": {
 		"settings":        "设置…",
@@ -322,7 +322,7 @@ var stringsByLanguage = map[string]map[string]string{
 		"status_active":   "活跃",
 		"status_sleeping": "睡觉中",
 		"status_paused":   "已暂停",
-		"place_toy":       "放置玩具…", "place_toy_tip": "点击桌面即可把玩具放在那里", "status_placing": "正在放置玩具 — 点击桌面", "status_presenting": "演示期间已暂停",
+		"place_toy":       "放置玩具…", "place_toy_tip": "点击桌面即可把玩具放在那里", "status_placing": "正在放置玩具 — 点击桌面", "status_presenting": "演示期间已暂停", "status_discreet": "隐藏（输入中）",
 	},
 }
 

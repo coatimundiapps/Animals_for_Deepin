@@ -33,6 +33,12 @@ type Settings struct {
 	RoamWalk         int    // seconds between walk targets in free roam
 	CoatTheme        string // "", "warm", "cool", "pastel" or "mono"
 	Seasonal         bool   // seasonal hat in winter, leaf in autumn
+	PointerMark      string // "", "off", "dot", "ring" or "paw"
+	PointerMarkSize  int    // marker size in desktop pixels
+	PointerMarkColor string // marker colour as #rrggbb
+	ShortcutEnabled  bool   // enable the global show/hide shortcut
+	Shortcut         string // portable shortcut text, for example Ctrl+Alt+Shift+C
+	HideTyping       bool   // hide the companion while the keyboard is in use
 }
 
 // Languages lists the interface languages. An empty Language follows the
@@ -56,7 +62,8 @@ func Defaults() Settings {
 		Coat: DefaultCoat, Size: 56, Gap: 8, Speed: 64, Toys: true, ToyDelay: 10,
 		NapDelay: 7, Volume: 60, Scroll: true, ScrollSteps: 1, RoamSize: 56,
 		SecondCoat: -1, Screen: -1, HideFullscreen: true, Autostart: true,
-		RoamWalk: 8, PresentMode: true,
+		RoamWalk: 8, PresentMode: true, PointerMarkSize: 12,
+		PointerMarkColor: "#ff4d8d", ShortcutEnabled: true, Shortcut: "Ctrl+Alt+Shift+C",
 	}
 }
 
@@ -70,6 +77,9 @@ func (s Settings) Valid() bool {
 		(s.Theme == "" || s.Theme == "light" || s.Theme == "dark") &&
 		s.RoamWalk >= 2 && s.RoamWalk <= 30 &&
 		(s.CoatTheme == "" || s.CoatTheme == "warm" || s.CoatTheme == "cool" || s.CoatTheme == "pastel" || s.CoatTheme == "mono") &&
+		(s.PointerMark == "" || s.PointerMark == "off" || s.PointerMark == "dot" || s.PointerMark == "ring" || s.PointerMark == "paw") &&
+		s.PointerMarkSize >= 6 && s.PointerMarkSize <= 32 && ValidMarkerColor(s.PointerMarkColor) &&
+		ValidShortcut(s.Shortcut) &&
 		ValidLanguage(s.Language)
 }
 

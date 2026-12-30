@@ -51,10 +51,18 @@ stretches on right click and naps when the pointer rests.
   ไทย and 中文.
 - **Autostart at login** in the `.deb` package.
 
-## Important: X11 only
+## X11 and Wayland
 
-Animals cursor for Deepin works on **X11 sessions only**. Wayland sessions are
-not supported. The application needs an X11 display (`DISPLAY`).
+Animals cursor for Deepin has the full feature set on **X11 sessions**, and a
+working prototype on **Wayland/Treeland** (wlr-layer-shell overlay). On Wayland
+the system pointer cannot be hidden globally, fullscreen and presentation
+detection are not available yet, the overlay uses one output, typing
+detection needs the XWayland pointer source, and the pointer follows a relative
+`/dev/input` mouse and touchpad reader when Treeland's XWayland is frozen. On
+Deepin 27 / Treeland 0.12, XWayland is reached through its abstract socket with
+the `XAUTHORITY` cookie. The global shortcut uses Deepin's
+Keybinding1 service or the XDG GlobalShortcuts portal. See the README for all
+limits and use `--backend auto|x11|wayland` to choose the backend.
 
 ## Installation
 
@@ -62,7 +70,7 @@ A Deepin `.deb` package is available in the project repository:
 
 ```sh
 sh packaging/build-deb.sh
-sudo dpkg -i dist/animals-cursor-deepin_1.0.0_amd64.deb
+sudo dpkg -i dist/animals-cursor-deepin_1.2.0_amd64.deb
 ```
 
 The package installs the application, icons, desktop entry, autostart entry and

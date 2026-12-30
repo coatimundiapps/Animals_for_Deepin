@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -25,18 +26,18 @@ try:
         QPoint, QPropertyAnimation, QRect, QRectF, QSize, Qt, QTimer, pyqtProperty,
     )
     from PyQt6.QtGui import (
-        QColor, QFont, QIcon, QImage, QPainter, QPalette, QPen, QPixmap,
+        QColor, QFont, QIcon, QImage, QKeySequence, QPainter, QPalette, QPen, QPixmap,
     )
     from PyQt6.QtWidgets import (
         QAbstractButton, QApplication, QComboBox, QDialog, QFileDialog, QFrame,
-        QGridLayout, QGroupBox, QHBoxLayout, QLabel, QMessageBox, QPushButton,
-        QSizePolicy, QSlider, QTabWidget, QToolButton, QVBoxLayout, QWidget,
+        QGridLayout, QGroupBox, QHBoxLayout, QKeySequenceEdit, QLabel, QMessageBox,
+        QPushButton, QSizePolicy, QSlider, QTabWidget, QToolButton, QVBoxLayout, QWidget,
     )
 except ImportError:
     sys.exit("PyQt6 is missing. Install it with: sudo apt install python3-pyqt6")
 
 APP_NAME = "Animals cursor for Deepin"
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.2.0"
 APP_ID = "animals-cursor"
 UPSTREAM_URL = "https://github.com/danielc852/cat-cursor"
 SOURCE_URL = "https://github.com/coatimundiapps/Animals_for_Deepin"
@@ -60,7 +61,37 @@ DEFAULTS = {
     "HideFullscreen": True, "PresentMode": True,
     "Autostart": True, "Theme": "", "Language": "",
     "Curious": False, "RoamWalk": 8, "CoatTheme": "", "Seasonal": False,
+    "PointerMark": "", "PointerMarkSize": 12, "PointerMarkColor": "#ff4d8d",
+    "ShortcutEnabled": True, "Shortcut": "Ctrl+Alt+Shift+C", "HideTyping": False,
 }
+
+SHORTCUT_DEFAULT = "Ctrl+Alt+Shift+C"
+MARKER_COLORS = ["#ff4d8d", "#ffd166", "#4dd0e1", "#ffffff", "#111111"]
+
+
+def valid_shortcut(text: str) -> bool:
+    text = text.strip()
+    if not text:
+        return True
+    parts = text.split("+")
+    if len(parts) < 2:
+        return False
+    mods = [p.strip().lower() for p in parts[:-1]]
+    if any(m not in ("ctrl", "control", "alt", "option", "shift", "meta", "super", "win", "logo") for m in mods):
+        return False
+    if not any(m in ("ctrl", "control", "alt", "option", "meta", "super", "win", "logo") for m in mods):
+        return False
+    key = parts[-1].strip().upper()
+    special = {"SPACE", "TAB", "RETURN", "ENTER", "ESC", "ESCAPE", "BACKSPACE", "DELETE", "DEL",
+               "HOME", "END", "PAGEUP", "PGUP", "PAGEDOWN", "PGDN", "UP", "DOWN", "LEFT",
+               "RIGHT", "INSERT"}
+    if key in special:
+        return True
+    if len(key) == 1 and (key.isascii() and (key.isalpha() or key.isdigit())):
+        return True
+    if re.fullmatch(r"F([1-9]|1[0-9]|2[0-4])", key):
+        return True
+    return False
 
 # Animal names in list order (Coati and Deepin first, then the zoo animals).
 ANIMALS = {
@@ -231,6 +262,27 @@ TEXTS = {
         "present_title": "Presentation mode",
         "present_sub": "Pause during meetings and screen sharing, then resume automatically.",
         "roam_zone_tip": "Limit free roam to this part of the screen.",
+        "marker_title": "Pointer and shortcut",
+        "marker_style": "Marker style",
+        "marker_auto": "Automatic (when pointer is hidden)",
+        "marker_off": "Off",
+        "marker_dot": "Dot",
+        "marker_ring": "Ring",
+        "marker_paw": "Paw",
+        "marker_size": "Marker size",
+        "marker_color": "Marker colour",
+        "color_pink": "Pink",
+        "color_yellow": "Yellow",
+        "color_cyan": "Cyan",
+        "color_white": "White",
+        "color_black": "Black",
+        "shortcut_title": "Global shortcut",
+        "shortcut_enable_title": "Enable show/hide shortcut",
+        "shortcut_enable_sub": "Press the shortcut to pause or resume the companion.",
+        "shortcut_tip": "Use Ctrl, Alt or Meta with another key.",
+        "shortcut_invalid": "Choose a key with Ctrl, Alt or Meta.",
+        "typing_title": "Hide while typing",
+        "typing_sub": "Hide the companion while keys are pressed, without resetting its position.",
     },
     "de": {
         "settings": "Einstellungen",
@@ -336,6 +388,27 @@ TEXTS = {
         "present_title": "Präsentationsmodus",
         "present_sub": "Pausiert in Besprechungen und bei Bildschirmfreigabe und läuft danach automatisch weiter.",
         "roam_zone_tip": "Begrenzt das freie Umherstreifen auf diesen Teil des Bildschirms.",
+        "marker_title": "Zeiger und Kürzel",
+        "marker_style": "Markierungsstil",
+        "marker_auto": "Automatisch (wenn Zeiger ausgeblendet)",
+        "marker_off": "Aus",
+        "marker_dot": "Punkt",
+        "marker_ring": "Ring",
+        "marker_paw": "Pfote",
+        "marker_size": "Markierungsgröße",
+        "marker_color": "Markierungsfarbe",
+        "color_pink": "Rosa",
+        "color_yellow": "Gelb",
+        "color_cyan": "Türkis",
+        "color_white": "Weiß",
+        "color_black": "Schwarz",
+        "shortcut_title": "Globales Tastenkürzel",
+        "shortcut_enable_title": "Kürzel zum Anzeigen/Ausblenden aktivieren",
+        "shortcut_enable_sub": "Mit dem Kürzel pausiert oder startet der Begleiter.",
+        "shortcut_tip": "Ctrl, Alt oder Meta mit einer weiteren Taste verwenden.",
+        "shortcut_invalid": "Taste mit Ctrl, Alt oder Meta wählen.",
+        "typing_title": "Beim Tippen ausblenden",
+        "typing_sub": "Blendet den Begleiter beim Tippen aus, ohne seine Position zurückzusetzen.",
     },
     "es": {
         "settings": "Configuración",
@@ -441,6 +514,27 @@ TEXTS = {
         "present_title": "Modo presentación",
         "present_sub": "Pausa durante reuniones y uso compartido de pantalla y se reanuda automáticamente.",
         "roam_zone_tip": "Limita el paseo libre a esta parte de la pantalla.",
+        "marker_title": "Puntero y atajo",
+        "marker_style": "Estilo del marcador",
+        "marker_auto": "Automático (cuando el puntero está oculto)",
+        "marker_off": "Desactivado",
+        "marker_dot": "Punto",
+        "marker_ring": "Anillo",
+        "marker_paw": "Huella",
+        "marker_size": "Tamaño del marcador",
+        "marker_color": "Color del marcador",
+        "color_pink": "Rosa",
+        "color_yellow": "Amarillo",
+        "color_cyan": "Cian",
+        "color_white": "Blanco",
+        "color_black": "Negro",
+        "shortcut_title": "Atajo global",
+        "shortcut_enable_title": "Activar atajo para mostrar/ocultar",
+        "shortcut_enable_sub": "Pulsa el atajo para pausar o reanudar el compañero.",
+        "shortcut_tip": "Usa Ctrl, Alt o Meta con otra tecla.",
+        "shortcut_invalid": "Elige una tecla con Ctrl, Alt o Meta.",
+        "typing_title": "Ocultar al escribir",
+        "typing_sub": "Oculta el compañero al pulsar teclas, sin reiniciar su posición.",
     },
     "fr": {
         "settings": "Réglages",
@@ -546,6 +640,27 @@ TEXTS = {
         "present_title": "Mode présentation",
         "present_sub": "Suspendre l’animal pendant une réunion ou un partage d’écran, puis reprendre automatiquement.",
         "roam_zone_tip": "Limiter le mode libre à cette zone de l’écran.",
+        "marker_title": "Pointeur et raccourci",
+        "marker_style": "Style du repère",
+        "marker_auto": "Automatique (quand le pointeur est masqué)",
+        "marker_off": "Désactivé",
+        "marker_dot": "Point",
+        "marker_ring": "Anneau",
+        "marker_paw": "Patte",
+        "marker_size": "Taille du repère",
+        "marker_color": "Couleur du repère",
+        "color_pink": "Rose",
+        "color_yellow": "Jaune",
+        "color_cyan": "Cyan",
+        "color_white": "Blanc",
+        "color_black": "Noir",
+        "shortcut_title": "Raccourci global",
+        "shortcut_enable_title": "Activer le raccourci afficher/masquer",
+        "shortcut_enable_sub": "Le raccourci met le compagnon en pause ou le reprend.",
+        "shortcut_tip": "Utilisez Ctrl, Alt ou Meta avec une autre touche.",
+        "shortcut_invalid": "Choisissez une touche avec Ctrl, Alt ou Meta.",
+        "typing_title": "Masquer pendant la saisie",
+        "typing_sub": "Masque le compagnon pendant la frappe, sans réinitialiser sa position.",
     },
     "ja": {
         "settings": "設定",
@@ -651,6 +766,27 @@ TEXTS = {
         "present_title": "プレゼンテーションモード",
         "present_sub": "会議や画面共有の間は一時停止し、終わると自動で再開します。",
         "roam_zone_tip": "自由散歩を画面のこの範囲に限定します。",
+        "marker_title": "ポインターとショートカット",
+        "marker_style": "マーカーのスタイル",
+        "marker_auto": "自動（ポインター非表示時）",
+        "marker_off": "オフ",
+        "marker_dot": "ドット",
+        "marker_ring": "リング",
+        "marker_paw": "肉球",
+        "marker_size": "マーカーのサイズ",
+        "marker_color": "マーカーの色",
+        "color_pink": "ピンク",
+        "color_yellow": "黄",
+        "color_cyan": "シアン",
+        "color_white": "白",
+        "color_black": "黒",
+        "shortcut_title": "グローバルショートカット",
+        "shortcut_enable_title": "表示/非表示のショートカットを有効にする",
+        "shortcut_enable_sub": "ショートカットで仲間を一時停止/再開します。",
+        "shortcut_tip": "Ctrl、Alt、Meta と別のキーを組み合わせます。",
+        "shortcut_invalid": "Ctrl、Alt、Meta を含むキーを選んでください。",
+        "typing_title": "入力中は隠す",
+        "typing_sub": "キー入力中は仲間を隠し、位置はリセットしません。",
     },
     "pt": {
         "settings": "Configurações",
@@ -756,6 +892,27 @@ TEXTS = {
         "present_title": "Modo apresentação",
         "present_sub": "Pausa durante reuniões e compartilhamento de tela e retoma automaticamente.",
         "roam_zone_tip": "Limita o passeio livre a esta parte da tela.",
+        "marker_title": "Ponteiro e atalho",
+        "marker_style": "Estilo do marcador",
+        "marker_auto": "Automático (quando o ponteiro está oculto)",
+        "marker_off": "Desligado",
+        "marker_dot": "Ponto",
+        "marker_ring": "Anel",
+        "marker_paw": "Patinha",
+        "marker_size": "Tamanho do marcador",
+        "marker_color": "Cor do marcador",
+        "color_pink": "Rosa",
+        "color_yellow": "Amarelo",
+        "color_cyan": "Ciano",
+        "color_white": "Branco",
+        "color_black": "Preto",
+        "shortcut_title": "Atalho global",
+        "shortcut_enable_title": "Ativar atalho para mostrar/ocultar",
+        "shortcut_enable_sub": "O atalho pausa ou retoma o companheiro.",
+        "shortcut_tip": "Use Ctrl, Alt ou Meta com outra tecla.",
+        "shortcut_invalid": "Escolha uma tecla com Ctrl, Alt ou Meta.",
+        "typing_title": "Ocultar ao digitar",
+        "typing_sub": "Oculta o companheiro ao digitar, sem reiniciar a posição.",
     },
     "th": {
         "settings": "การตั้งค่า",
@@ -861,6 +1018,27 @@ TEXTS = {
         "present_title": "โหมดนำเสนอ",
         "present_sub": "หยุดชั่วคราวระหว่างการประชุมหรือแชร์หน้าจอ แล้วกลับมาทำงานเอง",
         "roam_zone_tip": "จำกัดการเดินเล่นอิสระให้อยู่เพียงส่วนนี้ของหน้าจอ",
+        "marker_title": "ตัวชี้และปุ่มลัด",
+        "marker_style": "รูปแบบเครื่องหมาย",
+        "marker_auto": "อัตโนมัติ (เมื่อซ่อนตัวชี้)",
+        "marker_off": "ปิด",
+        "marker_dot": "จุด",
+        "marker_ring": "วงแหวน",
+        "marker_paw": "อุ้งเท้า",
+        "marker_size": "ขนาดเครื่องหมาย",
+        "marker_color": "สีเครื่องหมาย",
+        "color_pink": "ชมพู",
+        "color_yellow": "เหลือง",
+        "color_cyan": "ฟ้า",
+        "color_white": "ขาว",
+        "color_black": "ดำ",
+        "shortcut_title": "ปุ่มลัดทั่วระบบ",
+        "shortcut_enable_title": "เปิดใช้ปุ่มลัดแสดง/ซ่อน",
+        "shortcut_enable_sub": "กดปุ่มลัดเพื่อหยุดหรือเล่นต่อ",
+        "shortcut_tip": "ใช้ Ctrl, Alt หรือ Meta ร่วมกับปุ่มอื่น",
+        "shortcut_invalid": "เลือกปุ่มพร้อม Ctrl, Alt หรือ Meta",
+        "typing_title": "ซ่อนขณะพิมพ์",
+        "typing_sub": "ซ่อนสัตว์ขณะกดปุ่ม โดยไม่รีเซ็ตตำแหน่ง",
     },
     "zh": {
         "settings": "设置",
@@ -966,6 +1144,27 @@ TEXTS = {
         "present_title": "演示模式",
         "present_sub": "在会议或屏幕共享期间暂停，结束后自动恢复。",
         "roam_zone_tip": "把自由活动限制在屏幕的这个区域内。",
+        "marker_title": "指针与快捷键",
+        "marker_style": "标记样式",
+        "marker_auto": "自动（隐藏指针时）",
+        "marker_off": "关闭",
+        "marker_dot": "圆点",
+        "marker_ring": "圆环",
+        "marker_paw": "爪印",
+        "marker_size": "标记大小",
+        "marker_color": "标记颜色",
+        "color_pink": "粉色",
+        "color_yellow": "黄色",
+        "color_cyan": "青色",
+        "color_white": "白色",
+        "color_black": "黑色",
+        "shortcut_title": "全局快捷键",
+        "shortcut_enable_title": "启用显示/隐藏快捷键",
+        "shortcut_enable_sub": "按快捷键暂停或继续伙伴。",
+        "shortcut_tip": "使用 Ctrl、Alt 或 Meta 加另一个键。",
+        "shortcut_invalid": "请选择带 Ctrl、Alt 或 Meta 的按键。",
+        "typing_title": "输入时隐藏",
+        "typing_sub": "按键时隐藏伙伴，不重置位置。",
     },
 }
 
@@ -1040,6 +1239,17 @@ def clamp_settings(v: dict) -> None:
         v["Theme"] = ""
     if v.get("CoatTheme") not in ("", "warm", "cool", "pastel", "mono"):
         v["CoatTheme"] = ""
+    if v.get("PointerMark") not in ("", "off", "dot", "ring", "paw"):
+        v["PointerMark"] = ""
+    v["PointerMarkSize"] = max(6, min(32, int(v.get("PointerMarkSize", 12))))
+    if not isinstance(v.get("PointerMarkColor"), str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", v["PointerMarkColor"]):
+        v["PointerMarkColor"] = "#ff4d8d"
+    if not isinstance(v.get("Shortcut"), str) or not valid_shortcut(v["Shortcut"]):
+        v["Shortcut"] = SHORTCUT_DEFAULT
+    if not isinstance(v.get("ShortcutEnabled"), bool):
+        v["ShortcutEnabled"] = True
+    if not isinstance(v.get("HideTyping"), bool):
+        v["HideTyping"] = False
 
 
 def runtime_dir() -> Path:
@@ -1836,6 +2046,8 @@ class SettingsWindow(QWidget):
             lay, "Scroll")
         self.hide_pointer_title, self.hide_pointer_sub, self.hide_pointer_switch = self._switch_row(
             lay, "HidePointer")
+        self.typing_title, self.typing_sub, self.typing_switch = self._switch_row(
+            lay, "HideTyping")
         self.roam_title, self.roam_sub, self.roam_switch = self._switch_row(
             lay, "FreeRoam")
         self.curious_title, self.curious_sub, self.curious_switch = self._switch_row(
@@ -1982,9 +2194,45 @@ class SettingsWindow(QWidget):
         backup_row.addStretch(1)
         pl.addLayout(backup_row)
         right_lay.addWidget(self.profiles_card, 0)
+        self.pointer_card, lay = _card("")
+        self.marker_style_combo = QComboBox()
+        self.marker_style_combo.currentIndexChanged.connect(
+            lambda _i: self._set_combo_value("PointerMark", self.marker_style_combo))
+        self._combo_row(lay, "marker_style", self.marker_style_combo)
+        box, self.marker_size_slider, _, lbl = slider_row(
+            "", "px", self.values["PointerMarkSize"], 6, 32,
+            lambda v: self._set_int("PointerMarkSize", v))
+        self.marker_size_box = box
+        self.marker_size_label = lbl
+        self._tr.append((lbl, "marker_size"))
+        lay.addWidget(box)
+        self.marker_color_combo = QComboBox()
+        self.marker_color_combo.currentIndexChanged.connect(
+            lambda _i: self._set_combo_value("PointerMarkColor", self.marker_color_combo))
+        self._combo_row(lay, "marker_color", self.marker_color_combo)
+        lay.addSpacing(4)
+        self.shortcut_enable_title, self.shortcut_enable_sub, self.shortcut_switch = self._switch_row(
+            lay, "ShortcutEnabled")
+        self.shortcut_label = _label("", "sc-row-label")
+        self._tr.append((self.shortcut_label, "shortcut_title"))
+        lay.addWidget(self.shortcut_label)
+        self.shortcut_edit = QKeySequenceEdit()
+        self.shortcut_edit.keySequenceChanged.connect(self._shortcut_changed)
+        lay.addWidget(self.shortcut_edit)
+        right_lay.addWidget(self.pointer_card, 0)
         right_lay.addStretch(1)
         content.addWidget(right, 1)
         return page
+
+    def _shortcut_changed(self, seq) -> None:
+        if self._loading:
+            return
+        text = seq.toString(QKeySequence.SequenceFormat.PortableText)
+        if not valid_shortcut(text):
+            self._notify(tr(self._lang, "shortcut_invalid"))
+            return
+        self.values["Shortcut"] = text
+        self._changed()
 
     def _switch_row(self, lay, key: str, checked: bool = False, invert: bool = False):
         row = QHBoxLayout()
@@ -2010,6 +2258,8 @@ class SettingsWindow(QWidget):
             "Sounds": ("sounds_title", "sounds_sub"),
             "Scroll": ("scroll_title", "scroll_sub"),
             "HidePointer": ("hide_pointer_title", "hide_pointer_sub"),
+            "HideTyping": ("typing_title", "typing_sub"),
+            "ShortcutEnabled": ("shortcut_enable_title", "shortcut_enable_sub"),
             "FreeRoam": ("roam_title", "roam_sub"),
             "Curious": ("curious_title", "curious_sub"),
             "Seasonal": ("seasonal_title", "seasonal_sub"),
@@ -2220,6 +2470,17 @@ class SettingsWindow(QWidget):
         self._fill_combo(self.coat_theme_combo, coat_items, self.values["CoatTheme"])
         profile_items = [(slot, tr(lang, "profile_" + slot)) for slot in PROFILE_SLOTS]
         self._fill_combo(self.profile_combo, profile_items, self._profile_slot)
+        self.pointer_card.setTitle(tr(lang, "marker_title"))
+        mark_items = [("", tr(lang, "marker_auto")), ("off", tr(lang, "marker_off")),
+                      ("dot", tr(lang, "marker_dot")), ("ring", tr(lang, "marker_ring")),
+                      ("paw", tr(lang, "marker_paw"))]
+        self._fill_combo(self.marker_style_combo, mark_items, self.values["PointerMark"])
+        color_items = [(hexv, tr(lang, "color_" + name)) for hexv, name in zip(
+            MARKER_COLORS, ["pink", "yellow", "cyan", "white", "black"])]
+        if self.values["PointerMarkColor"] not in MARKER_COLORS:
+            color_items.append((self.values["PointerMarkColor"], self.values["PointerMarkColor"]))
+        self._fill_combo(self.marker_color_combo, color_items, self.values["PointerMarkColor"])
+        self.shortcut_edit.setToolTip(tr(lang, "shortcut_tip"))
         self._loading = True
         try:
             stored = self.values["Language"]
@@ -2259,6 +2520,13 @@ class SettingsWindow(QWidget):
             self.sounds_switch.setChecked(self.values["Sounds"])
             self.scroll_switch.setChecked(self.values["Scroll"])
             self.hide_pointer_switch.setChecked(self.values["HidePointer"])
+            self.typing_switch.setChecked(self.values["HideTyping"])
+            self.shortcut_switch.setChecked(self.values["ShortcutEnabled"])
+            self.marker_size_slider.setValue(self.values["PointerMarkSize"])
+            self.shortcut_edit.blockSignals(True)
+            self.shortcut_edit.setKeySequence(QKeySequence.fromString(
+                self.values["Shortcut"], QKeySequence.SequenceFormat.PortableText))
+            self.shortcut_edit.blockSignals(False)
             self.roam_switch.setChecked(self.values["FreeRoam"])
             self.curious_switch.setChecked(self.values["Curious"])
             self.seasonal_switch.setChecked(self.values["Seasonal"])
@@ -2271,6 +2539,8 @@ class SettingsWindow(QWidget):
                                  (self.roam_zone_combo, self.values["RoamZone"]),
                                  (self.theme_combo, self.values["Theme"]),
                                  (self.coat_theme_combo, self.values["CoatTheme"]),
+                                 (self.marker_style_combo, self.values["PointerMark"]),
+                                 (self.marker_color_combo, self.values["PointerMarkColor"]),
                                  (self.profile_combo, self._profile_slot)):
                 idx = combo.findData(value)
                 if idx >= 0 and combo.currentIndex() != idx:

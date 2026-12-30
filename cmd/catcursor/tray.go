@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/binary"
 	"fmt"
 	"os"
 	"os/signal"
@@ -149,9 +150,6 @@ func (t *tray) sync() {
 		t.resetItem.SetTitle(T(lang, "reset"))
 		t.quitItem.SetTitle(fmt.Sprintf(T(lang, "quit"), title))
 	}
-	if lang := t.a.lang(); lang != t.lang {
-		t.lang = lang
-	}
 	systray.SetTooltip(tooltipTitle(t.lang, t.a.statusKey))
 	t.items[toggle].SetTitle(t.a.pauseTitle())
 	check := func(id int, yes bool) {
@@ -176,6 +174,19 @@ func (t *tray) sync() {
 
 // A separate UI thread is important on Windows. A modal tray menu must not
 // block animation, and the native window must be destroyed on its owner thread.
+func (a *app) resetOverlayState() {
+	a.shown = false
+	a.toyShown = false
+	a.markerShown = false
+	a.markerKey = ""
+	a.markerImg = nil
+	a.prevButtons = 0
+	a.toyOn = false
+	a.lastToy = false
+	a.placingToy = false
+	a.statusKey = ""
+}
+
 func (a *app) runOverlay(t *tray) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -184,7 +195,11 @@ func (a *app) runOverlay(t *tray) error {
 	if err != nil {
 		return err
 	}
-	defer o.close()
+	defer func() {
+		if o != nil {
+			o.close()
+		}
+	}()
 	a.scrollCh = startInputReader()
 	timer := time.NewTimer(0)
 	defer timer.Stop()
@@ -192,6 +207,40 @@ func (a *app) runOverlay(t *tray) error {
 	signal.Notify(interrupts, os.Interrupt)
 	defer signal.Stop(interrupts)
 	for {
+		if o == nil {
+			// The display connection can drop when the compositor restarts.
+			// Keep the process and tray alive and reconnect with backoff.
+			backoff := 250 * time.Millisecond
+			fails := 0
+			for o == nil {
+				select {
+				case <-interrupts:
+					return nil
+				case id := <-a.actions:
+					if a.choose(id) {
+						return nil
+					}
+					if id == toggle || id == placeToy {
+						t.sync()
+					}
+				case <-time.After(backoff):
+					if next, err := a.open(); err == nil {
+						o = next
+						a.resetOverlayState()
+						timer.Reset(0)
+					} else {
+						fails++
+						if fails == 1 || fails%10 == 0 {
+							logError("display reconnect: %v", err)
+						}
+						if backoff < 2*time.Second {
+							backoff *= 2
+						}
+					}
+				}
+			}
+			continue
+		}
 		a.platformTick(t)
 		select {
 		case <-interrupts:
@@ -212,8 +261,11 @@ func (a *app) runOverlay(t *tray) error {
 				return nil
 			}
 			if err != nil {
-				logError("overlay loop: %v", err)
-				return err
+				logError("overlay loop: %v; reconnecting", err)
+				o.close()
+				o = nil
+				a.resetOverlayState()
+				continue
 			}
 			if a.statusKey != status {
 				t.sync()
@@ -252,8 +304,15 @@ func (a *app) withTray() error {
 }
 
 // The desktop buffers on little-endian Windows and X11 need premultiplied BGRA.
+// Two pixels are converted at once with 64-bit masks; alpha and green stay put.
 func bgra(dst, src []byte) {
-	for i := 0; i < len(src); i += 4 {
+	i := 0
+	for ; i+8 <= len(src); i += 8 {
+		v := binary.LittleEndian.Uint64(src[i:])
+		v = v&0xFF00FF00FF00FF00 | (v&0x00FF000000FF0000)>>16 | (v&0x000000FF000000FF)<<16
+		binary.LittleEndian.PutUint64(dst[i:], v)
+	}
+	if i+4 <= len(src) {
 		dst[i], dst[i+1], dst[i+2], dst[i+3] = src[i+2], src[i+1], src[i], src[i+3]
 	}
 }

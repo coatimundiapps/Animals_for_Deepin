@@ -139,3 +139,47 @@ func TestOverlayToyAndPresentation(t *testing.T) {
 		t.Fatal("session did not resume after the meeting window closed")
 	}
 }
+
+func TestX11MarkerAndShortcutGrab(t *testing.T) {
+	if os.Getenv("CAT_CURSOR_NATIVE_TEST") != "1" {
+		t.Skip("requires a private X display")
+	}
+	a := app{smoke: true}
+	o, err := a.open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer o.close()
+	w := o.(*xOverlay)
+	ms, ok := o.(markSurface)
+	if !ok {
+		t.Fatal("overlay cannot show a pointer marker")
+	}
+	img := cat.MarkerImage("paw", 16, "#ff4d8d")
+	top := image.Pt(120, 80)
+	ms.showMarker(img, top)
+	g, err := x.GetGeometry(w.conn, x.Drawable(w.marker)).Reply()
+	if err != nil || int(g.Width) != 16 || int(g.Height) != 16 || image.Pt(int(g.X), int(g.Y)) != top {
+		t.Fatalf("marker window geometry: %+v %v", g, err)
+	}
+	input, err := shape.GetRectangles(w.conn, w.marker, shape.SkInput).Reply()
+	if err != nil || len(input.Rectangles) > 0 {
+		t.Fatalf("marker window intercepts input: %v", err)
+	}
+	ms.hideMarker()
+	attr, err := x.GetWindowAttributes(w.conn, w.marker).Reply()
+	if err != nil || attr.MapState != x.MapStateUnmapped {
+		t.Fatal("marker window did not hide")
+	}
+	w.setShortcut("Ctrl+Alt+Shift+C")
+	if !w.shortcutGrab || w.shortcutKey == 0 {
+		t.Fatal("X11 shortcut grab was not installed")
+	}
+	if w.takeShortcut() {
+		t.Fatal("shortcut fired without a key press")
+	}
+	w.setShortcut("")
+	if w.shortcutGrab {
+		t.Fatal("X11 shortcut grab was not released")
+	}
+}

@@ -106,13 +106,21 @@ func TestMenuTranslations(t *testing.T) {
 }
 
 type dummy struct {
-	visible      bool
-	draws, hides int
-	buttons      uint8
-	present      bool
-	pt           image.Point
-	img          *image.RGBA
-	top          image.Point
+	visible       bool
+	draws, hides  int
+	buttons       uint8
+	present       bool
+	pt            image.Point
+	img           *image.RGBA
+	top           image.Point
+	typingNow     bool
+	shortcut      string
+	shortcutHits  []bool
+	markerImg     *image.RGBA
+	markerTop     image.Point
+	markerDraws   int
+	markerHides   int
+	markerVisible bool
 }
 
 func (d *dummy) sample() (cat.Sample, bool, error) {
@@ -127,8 +135,27 @@ func (d *dummy) paint(img *image.RGBA, top image.Point, _ bool) error {
 	d.img, d.top = img, top
 	return nil
 }
-func (d *dummy) hide()  { d.hides++ }
-func (d *dummy) close() {}
+func (d *dummy) hide()                   { d.hides++ }
+func (d *dummy) close()                  {}
+func (d *dummy) typing() bool            { return d.typingNow }
+func (d *dummy) setShortcut(text string) { d.shortcut = text }
+func (d *dummy) takeShortcut() bool {
+	if len(d.shortcutHits) == 0 {
+		return false
+	}
+	hit := d.shortcutHits[0]
+	d.shortcutHits = d.shortcutHits[1:]
+	return hit
+}
+func (d *dummy) showMarker(img *image.RGBA, top image.Point) {
+	d.markerImg, d.markerTop = img, top
+	d.markerDraws++
+	d.markerVisible = true
+}
+func (d *dummy) hideMarker() {
+	d.markerHides++
+	d.markerVisible = false
+}
 func TestVisibility(t *testing.T) {
 	a := app{settings: cat.Defaults()}
 	o := &dummy{visible: true}
@@ -156,7 +183,7 @@ func TestVisibility(t *testing.T) {
 
 func TestStatusTranslations(t *testing.T) {
 	for _, lang := range cat.Languages {
-		for _, key := range []string{"status_active", "status_sleeping", "status_paused", "status_placing", "status_presenting"} {
+		for _, key := range []string{"status_active", "status_sleeping", "status_paused", "status_placing", "status_presenting", "status_discreet"} {
 			if T(lang, key) == key {
 				t.Errorf("%s: missing translation for %s", lang, key)
 			}
